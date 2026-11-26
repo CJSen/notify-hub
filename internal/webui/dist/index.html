@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>notify-hub · 控制台</title>
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='5' cy='12' r='3' fill='%2314161A'/%3E%3Ccircle cx='19' cy='5' r='2' fill='%2314161A'/%3E%3Ccircle cx='19' cy='12' r='2' fill='%2314161A'/%3E%3Ccircle cx='19' cy='19' r='2' fill='%2314161A'/%3E%3C/svg%3E">
+</head>
+<body>
+<div id="root"></div>
+
+<!-- 遮罩 -->
+<div class="scrim" id="scrim" data-close></div>
+
+<!-- 抽屉：通道（本期仅 QQ 官方机器人） -->
+<div class="drawer drawer--wide" id="dw-channel" role="dialog" aria-modal="true" aria-labelledby="dw-channel-t">
+  <div class="drawer-head">
+    <div style="flex:1">
+      <h2 id="dw-channel-t">新增通道</h2>
+      <p>本期仅接入 QQ 官方机器人，保存前会自动校验必填参数。</p>
+    </div>
+    <button class="icon-btn" data-close aria-label="关闭"><svg><use href="/assets/icons.svg#i-x"/></svg></button>
+  </div>
+  <div class="drawer-body">
+    <div class="form-grid">
+      <div class="form-grid c2">
+        <div class="f">
+          <label for="ch-name">通道名称 <span class="req">*</span></label>
+          <input class="input" id="ch-name" autocomplete="off" maxlength="64" placeholder="qq-main">
+          <span class="hint" id="ch-name-hint">1–64 字符，与分组名共用命名空间，全局唯一。</span>
+        </div>
+        <div class="f">
+          <label for="ch-type">平台 <span class="req">*</span></label>
+          <select class="select" id="ch-type">
+            <option value="qq_bot">QQ · 官方机器人</option>
+          </select>
+          <span class="hint">其余 7 个平台在后续版本接入。</span>
+        </div>
+      </div>
+
+      <div class="f">
+        <span class="f-label">所属分组 <span class="tag">可选 · 多选</span></span>
+        <div class="chips" id="ch-groups"></div>
+        <span class="hint">选中后调用方把 <span class="mono" style="font-size:10.5px">target</span> 写成组名即可一次送达组内所有通道。</span>
+      </div>
+
+      <div class="form-grid c2">
+        <div class="f">
+          <label for="ch-appid">AppID <span class="req">*</span></label>
+          <input class="input mono" id="ch-appid" placeholder="1020xxxxx" autocomplete="off" spellcheck="false" style="font-size:12px">
+        </div>
+        <div class="f">
+          <span class="f-label">目标类型 <span class="req">*</span></span>
+          <div class="seg seg--lg" style="width:100%;justify-content:stretch" id="ch-target-type">
+            <button type="button" data-tt="group" class="on" style="flex:1">群聊</button>
+            <button type="button" data-tt="c2c" style="flex:1">单聊</button>
+          </div>
+          <span class="hint">QQ 平台字段，与调用方的 <span class="mono" style="font-size:10.5px">target</span> 无关。</span>
+        </div>
+      </div>
+
+      <div class="form-grid c2">
+        <div class="f">
+          <label for="ch-secret">AppSecret <span class="req">*</span></label>
+          <div class="input-group">
+            <input class="input mono" id="ch-secret" type="password" autocomplete="new-password" spellcheck="false" style="font-size:12px" placeholder="留空表示不修改">
+            <button class="addon-btn" id="ch-secret-eye" type="button" data-reveal-el="ch-secret" title="显示 AppSecret" aria-label="显示 AppSecret" aria-pressed="false"><svg><use href="/assets/icons.svg#i-eye"/></svg></button>
+          </div>
+          <span class="hint" id="ch-secret-hint">AES-256-GCM 加密存储，保存后不可回读。</span>
+        </div>
+        <div class="f">
+          <label for="ch-target-id"><span id="ch-target-label">群 openid</span> <span class="req">*</span></label>
+          <input class="input mono" id="ch-target-id" placeholder="group_openid" autocomplete="off" spellcheck="false" style="font-size:12px">
+          <span class="hint">机器人需已被拉入群 / 已加好友，否则拿不到 openid。</span>
+        </div>
+      </div>
+
+      <div class="form-grid c2">
+        <div class="f">
+          <label for="ch-timeout">单次超时</label>
+          <div class="input-group">
+            <input class="input num" id="ch-timeout" value="5" min="1" max="60">
+            <span class="addon">秒</span>
+          </div>
+          <span class="hint">留空或 0 表示沿用全局设置。</span>
+        </div>
+        <div class="f">
+          <label for="ch-rate">本地令牌桶速率</label>
+          <div class="input-group">
+            <input class="input num" id="ch-rate" value="16" min="0" step="0.1">
+            <span class="addon">条 / 分</span>
+          </div>
+          <span class="hint" id="ch-rate-hint">平台上限 20 条/分，只能调低。</span>
+        </div>
+      </div>
+
+      <div class="f" style="margin-top:6px;padding-top:16px;border-top:1px solid var(--line-2)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <span class="f-label">调用示例</span>
+          <button class="btn btn-quiet btn-sm" data-copy-el="ch-curl"><svg><use href="/assets/icons.svg#i-copy"/></svg>复制 curl</button>
+        </div>
+        <div class="code" id="ch-curl" style="font-size:10.5px;line-height:1.7"></div>
+        <span class="hint">把 <span class="mono" style="font-size:10.5px">$NH_TOKEN</span> 换成 Token 页的值；返回 <span class="mono" style="font-size:10.5px">errcode=0</span> 即送达成功。</span>
+      </div>
+
+      <label class="check" style="margin-top:2px">
+        <input type="checkbox" id="ch-enabled" checked>
+        <span>启用该通道<p class="hint" style="margin-top:1px">关闭后仍保留配置，调用时记 <span class="mono" style="font-size:11px">skipped</span>，不计为失败。</p></span>
+      </label>
+    </div>
+  </div>
+  <div class="drawer-foot">
+    <button class="btn btn-quiet" data-close>取消</button>
+    <div class="spacer"></div>
+    <button class="btn btn-line" id="ch-test">保存并测试</button>
+    <button class="btn btn-primary" id="ch-save">保存通道</button>
+  </div>
+</div>
+
+<!-- 抽屉：分组 -->
+<div class="drawer" id="dw-group" role="dialog" aria-modal="true" aria-labelledby="dw-group-t">
+  <div class="drawer-head">
+    <div style="flex:1">
+      <h2 id="dw-group-t">新增分组</h2>
+      <p>调用时只需传组名，组内所有启用通道并发投递。</p>
+    </div>
+    <button class="icon-btn" data-close aria-label="关闭"><svg><use href="/assets/icons.svg#i-x"/></svg></button>
+  </div>
+  <div class="drawer-body">
+    <div class="form-grid">
+      <div class="f">
+        <label for="g-name">组名 <span class="req">*</span></label>
+        <input class="input" id="g-name" maxlength="64" placeholder="ops">
+        <span class="hint" id="g-name-hint">与通道名共用命名空间，全局唯一且不区分大小写。</span>
+      </div>
+      <div class="f">
+        <label for="g-desc">备注</label>
+        <input class="input" id="g-desc" placeholder="生产告警主通道">
+      </div>
+      <div class="f">
+        <span class="f-label">成员通道 <span class="tag tag--accent" id="g-count">0 已选</span></span>
+        <div class="field" style="height:32px;margin-bottom:2px">
+          <svg><use href="/assets/icons.svg#i-search"/></svg>
+          <input placeholder="搜索通道名" id="g-search" style="flex:1">
+        </div>
+        <div class="card" style="box-shadow:none">
+          <div class="tbl-wrap">
+            <table class="tbl" id="g-members"><tbody></tbody></table>
+          </div>
+        </div>
+        <span class="hint" id="g-hint">组内启用通道数为 0 时，调用该组返回 <span class="mono" style="font-size:11px">404 / 4003</span>。</span>
+      </div>
+    </div>
+  </div>
+  <div class="drawer-foot">
+    <button class="btn btn-quiet" data-close>取消</button>
+    <div class="spacer"></div>
+    <button class="btn btn-primary" id="g-save">保存分组</button>
+  </div>
+</div>
+
+<!-- 抽屉：日志详情 -->
+<div class="drawer" id="dw-log" role="dialog" aria-modal="true" style="width:min(680px,96vw)">
+  <div class="drawer-head">
+    <div style="flex:1;min-width:0" id="log-head"></div>
+    <button class="icon-btn" data-close aria-label="关闭"><svg><use href="/assets/icons.svg#i-x"/></svg></button>
+  </div>
+  <div class="drawer-body" id="log-body"></div>
+  <div class="drawer-foot">
+    <button class="btn btn-quiet" data-close>关闭</button>
+    <div class="spacer"></div>
+    <button class="btn btn-line" id="log-retry-all">重发全部通道</button>
+    <button class="btn btn-primary" id="log-retry-failed">仅重发失败通道</button>
+  </div>
+</div>
+
+<!-- 弹窗：通用确认 -->
+<div class="modal" id="md-confirm" role="dialog" aria-modal="true">
+  <div class="modal-head">
+    <h2 id="md-confirm-t">确认操作</h2>
+    <p id="md-confirm-d"></p>
+  </div>
+  <div class="modal-body" id="md-confirm-body"></div>
+  <div class="modal-foot">
+    <button class="btn btn-quiet" data-close>取消</button>
+    <button class="btn btn-danger" id="md-confirm-ok">确认</button>
+  </div>
+</div>
+
+<!-- 弹窗：重置 Token -->
+<div class="modal" id="md-token-reset" role="dialog" aria-modal="true">
+  <div class="modal-head">
+    <h2>确认重置调用 Token？</h2>
+    <p>重置后旧 Token 立即失效，所有调用方（CI、监控、脚本）需同步更新，否则将收到 401。</p>
+  </div>
+  <div class="modal-body">
+    <div class="notice notice--err" style="margin-bottom:14px">
+      <svg><use href="/assets/icons.svg#i-alert"/></svg>
+      <div>此操作不可撤销，且会写入审计日志。</div>
+    </div>
+    <div class="f">
+      <label for="reset-word">输入 <span class="mono" style="font-weight:600">RESET</span> 以确认</label>
+      <input class="input mono" id="reset-word" placeholder="RESET" autocomplete="off">
+      <span class="err-msg" id="reset-err" style="display:none">确认词不匹配</span>
+    </div>
+  </div>
+  <div class="modal-foot">
+    <button class="btn btn-quiet" data-close>取消</button>
+    <button class="btn btn-danger" id="do-reset">确认重置</button>
+  </div>
+</div>
+
+<!-- 弹窗：新 Token -->
+<div class="modal" id="md-reveal" role="dialog" aria-modal="true">
+  <div class="modal-head">
+    <div class="inline" style="gap:8px;margin-bottom:8px"><span class="st st--warn"><i></i>旧值已失效</span></div>
+    <h2>新的调用 Token</h2>
+    <p>请立即复制并更新到所有调用方。之后也可在 Token 页点眼睛再次查看，但每次查看都会写审计。</p>
+  </div>
+  <div class="modal-body">
+    <div class="code" id="reveal-token" style="font-size:12.5px;padding:14px;word-break:break-all"></div>
+    <div class="inline" style="gap:8px;margin-top:10px">
+      <button class="btn btn-line btn-sm" id="reveal-copy"><svg><use href="/assets/icons.svg#i-copy"/></svg>复制</button>
+      <button class="btn btn-quiet btn-sm" id="reveal-download"><svg><use href="/assets/icons.svg#i-download"/></svg>下载 .txt</button>
+    </div>
+  </div>
+  <div class="modal-foot">
+    <button class="btn btn-primary" data-close>我已保存</button>
+  </div>
+</div>
+
+<!-- 弹窗：修改密码 -->
+<div class="modal" id="md-password" role="dialog" aria-modal="true">
+  <div class="modal-head">
+    <h2>修改 WebUI 密码</h2>
+    <p>保存后所有现存会话立即失效，你需要用新密码重新登录。</p>
+  </div>
+  <div class="modal-body">
+    <div class="form-grid">
+      <div class="f">
+        <label for="pw-old">当前密码</label>
+        <input class="input" id="pw-old" type="password" autocomplete="current-password">
+      </div>
+      <div class="f">
+        <label for="pw-new">新密码</label>
+        <input class="input" id="pw-new" type="password" autocomplete="new-password" placeholder="至少 12 位，含字母与数字">
+      </div>
+      <div class="f">
+        <label for="pw-new2">确认新密码</label>
+        <input class="input" id="pw-new2" type="password" autocomplete="new-password">
+      </div>
+      <div class="err-msg" id="pw-err" style="display:none"></div>
+    </div>
+  </div>
+  <div class="modal-foot">
+    <button class="btn btn-quiet" data-close>取消</button>
+    <button class="btn btn-primary" id="pw-save">保存新密码</button>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="/assets/app.js"></script>
+</body>
+</html>

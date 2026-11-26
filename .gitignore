@@ -1,0 +1,11 @@
+/notify-hub
+data/
+/bin/
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
+.notify-hub
+.workbuddy
+docs
+scripts
