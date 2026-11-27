@@ -33,6 +33,7 @@ func New(eng *engine.Engine, st *store.Store, log *slog.Logger) *Runner {
 }
 
 func (r *Runner) Start(ctx context.Context) {
+	r.log.Info("兜底自检调度已启动", "tick", "30s")
 	t := time.NewTicker(30 * time.Second)
 	go func() {
 		defer t.Stop()
@@ -73,16 +74,18 @@ func (r *Runner) Tick(ctx context.Context) {
 			ChannelID: s.FallbackChannelID, ChannelName: r.channelName(ctx, s.FallbackChannelID),
 			Trigger: "schedule", Status: "missed", ErrorMsg: "进程停机，未补发", CreatedAt: now.Unix(),
 		}
-		_ = r.st.InsertProbe(ctx, &rec)
+		r.insert(ctx, &rec)
 		_ = r.st.SaveSettings(ctx, map[string]string{
 			"probe_last_at":     strconv.FormatInt(now.Unix(), 10),
 			"probe_last_status": "missed",
 		})
-		r.log.Warn("兜底自检错过执行", "at", occ.Format(time.RFC3339))
+		r.log.Warn("兜底自检错过执行", "at", occ.Format(time.RFC3339), "channel_id", s.FallbackChannelID)
 		return
 	}
+	r.log.Info("兜底自检到期，开始执行", "trigger", "schedule",
+		"due_at", occ.Format(time.RFC3339), "channel_id", s.FallbackChannelID)
 	if _, err := r.RunOnce(ctx, "schedule"); err != nil {
-		r.log.Warn("兜底自检失败", "err", err)
+		r.log.Warn("兜底自检失败", "trigger", "schedule", "err", err)
 	}
 }
 
@@ -92,15 +95,18 @@ func (r *Runner) RunOnce(ctx context.Context, trigger string) (store.ProbeRecord
 	defer r.mu.Unlock()
 
 	rec := store.ProbeRecord{Trigger: trigger, CreatedAt: time.Now().Unix(), Status: "skipped"}
+	r.log.Info("兜底自检开始", "trigger", trigger)
 	s, err := r.settings(ctx)
 	if err != nil {
+		r.log.Error("兜底自检读取配置失败", "trigger", trigger, "err", err)
 		return rec, err
 	}
 	chID := s.FallbackChannelID
 	if chID == "" {
 		rec.ErrorCode = "fallback_unavailable"
 		rec.ErrorMsg = "未设置兜底通道"
-		_ = r.st.InsertProbe(ctx, &rec)
+		r.insert(ctx, &rec)
+		r.log.Warn("兜底自检跳过", "trigger", trigger, "reason", rec.ErrorMsg)
 		return rec, nil
 	}
 	snap := r.eng.Snapshot()
@@ -109,17 +115,19 @@ func (r *Runner) RunOnce(ctx context.Context, trigger string) (store.ProbeRecord
 	if ch == nil {
 		rec.ErrorCode = "fallback_unavailable"
 		rec.ErrorMsg = "兜底通道已不存在"
-		_ = r.st.InsertProbe(ctx, &rec)
-		_ = r.saveLast(ctx, "skipped")
+		r.insert(ctx, &rec)
+		r.saveLast(ctx, "skipped")
+		r.log.Warn("兜底自检跳过", "trigger", trigger, "channel_id", chID, "reason", rec.ErrorMsg)
 		return rec, nil
 	}
 	rec.ChannelName = ch.Name
 	if !ch.Enabled {
 		rec.ErrorCode = "fallback_unavailable"
 		rec.ErrorMsg = "兜底通道已禁用"
-		_ = r.st.InsertProbe(ctx, &rec)
+		r.insert(ctx, &rec)
 		_ = r.st.SetChannelProbe(ctx, chID, "skipped", time.Now().Unix())
-		_ = r.saveLast(ctx, "skipped")
+		r.saveLast(ctx, "skipped")
+		r.log.Warn("兜底自检跳过", "trigger", trigger, "channel", ch.Name, "reason", rec.ErrorMsg)
 		return rec, nil
 	}
 
@@ -127,8 +135,8 @@ func (r *Runner) RunOnce(ctx context.Context, trigger string) (store.ProbeRecord
 	if content == "" {
 		content = DefaultContent
 	}
-	if r := []rune(content); len(r) > 500 {
-		content = string(r[:500])
+	if runes := []rune(content); len(runes) > 500 {
+		content = string(runes[:500])
 	}
 
 	start := time.Now()
@@ -166,15 +174,26 @@ func (r *Runner) RunOnce(ctx context.Context, trigger string) (store.ProbeRecord
 			}
 		}
 	}
-	if err := r.st.InsertProbe(ctx, &rec); err != nil {
-		r.log.Warn("写入自检记录失败", "err", err)
-	}
+	r.insert(ctx, &rec)
 	_ = r.st.SetChannelProbe(ctx, chID, rec.Status, rec.CreatedAt)
-	_ = r.saveLast(ctx, rec.Status)
-	if rec.Status != "ok" {
-		r.log.Warn("兜底自检未通过", "channel", ch.Name, "status", rec.Status, "err", rec.ErrorMsg)
+	r.saveLast(ctx, rec.Status)
+	if rec.Status == "ok" {
+		r.log.Info("兜底自检完成", "trigger", trigger, "status", rec.Status,
+			"channel", ch.Name, "latency_ms", rec.LatencyMS, "message_id", rec.MessageID)
+	} else {
+		r.log.Warn("兜底自检未通过", "trigger", trigger, "status", rec.Status,
+			"channel", ch.Name, "latency_ms", rec.LatencyMS, "error_code", rec.ErrorCode,
+			"error_msg", rec.ErrorMsg, "message_id", rec.MessageID)
 	}
 	return rec, nil
+}
+
+// insert 写入自检记录；失败必须留下错误日志，避免记录静默丢失。
+func (r *Runner) insert(ctx context.Context, rec *store.ProbeRecord) {
+	if err := r.st.InsertProbe(ctx, rec); err != nil {
+		r.log.Error("写入自检记录失败", "trigger", rec.Trigger, "status", rec.Status,
+			"channel_id", rec.ChannelID, "err", err)
+	}
 }
 
 func (r *Runner) settings(ctx context.Context) (model.Settings, error) {
@@ -186,10 +205,14 @@ func (r *Runner) settings(ctx context.Context) (model.Settings, error) {
 }
 
 func (r *Runner) saveLast(ctx context.Context, status string) error {
-	return r.st.SaveSettings(ctx, map[string]string{
+	err := r.st.SaveSettings(ctx, map[string]string{
 		"probe_last_at":     strconv.FormatInt(time.Now().Unix(), 10),
 		"probe_last_status": status,
 	})
+	if err != nil {
+		r.log.Error("更新自检游标失败", "status", status, "err", err)
+	}
+	return err
 }
 
 func (r *Runner) channelName(ctx context.Context, id string) string {

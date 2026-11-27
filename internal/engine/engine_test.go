@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ import (
 type mockSender struct {
 	mu    sync.Mutex
 	calls map[string]int
+	last  map[string]string // mode -> 最后一次收到的正文，供断言实际发送内容
 }
 
 func (m *mockSender) Type() string { return "mock" }
@@ -39,6 +41,9 @@ func (m *mockSender) Send(ctx context.Context, cfg map[string]string, msg adapte
 	m.mu.Lock()
 	m.calls[cfg["mode"]]++
 	n := m.calls[cfg["mode"]]
+	if m.last != nil {
+		m.last[cfg["mode"]] = msg.Content
+	}
 	m.mu.Unlock()
 	switch cfg["mode"] {
 	case "ok":
@@ -80,7 +85,7 @@ func setup(t *testing.T) (*engine.Engine, *store.Store, *secret.Keyring, *mockSe
 		t.Fatalf("keyring: %v", err)
 	}
 	reg := adapter.NewRegistry()
-	ms := &mockSender{calls: map[string]int{}}
+	ms := &mockSender{calls: map[string]int{}, last: map[string]string{}}
 	reg.Register(ms)
 	eng, err := engine.New(st, kr, logx.New("error"), reg, nil)
 	if err != nil {
@@ -168,7 +173,7 @@ func TestGroupPartialFailure(t *testing.T) {
 }
 
 func TestFallbackUsedWhenAllFail(t *testing.T) {
-	eng, st, kr, _ := setup(t)
+	eng, st, kr, ms := setup(t)
 	ctx := context.Background()
 	addChannel(t, st, kr, "bad", "fail")
 	fbID := addChannel(t, st, kr, "fb", "ok")
@@ -184,6 +189,15 @@ func TestFallbackUsedWhenAllFail(t *testing.T) {
 	m, _ := st.GetMessage(ctx, out.RequestID)
 	if m.Status != model.StatusFallbackSucceeded || !m.FallbackUsed {
 		t.Fatalf("status=%s fallback=%v", m.Status, m.FallbackUsed)
+	}
+	// 转投兜底的正文尾部必须另起一行标明来源，接收方与投递日志看到的一致
+	got := ms.last["ok"]
+	if !strings.Contains(got, "\n\n—— 本条消息经兜底通道「fb」送达 · ") {
+		t.Fatalf("fallback content missing notice: %q", got)
+	}
+	// 落库正文仍是原文，提示只在发送时追加（日志展示层自行拼接）
+	if m.Content != "y" {
+		t.Fatalf("stored content should stay raw, got %q", m.Content)
 	}
 }
 

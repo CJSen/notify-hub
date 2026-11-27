@@ -72,6 +72,7 @@
   --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
 
   --sb-w:248px;
+  --mbar-h:48px;
   --ease:cubic-bezier(.2,.7,.25,1);
 }
 
@@ -185,6 +186,25 @@ svg{display:block}
 .sb-user .out svg{width:15px;height:15px;flex:none}
 .sb-user .out:hover{color:var(--ink);background:var(--surface-3)}
 
+/* 窄屏顶部条 + 抽屉遮罩：宽屏隐藏，仅在 .mbar 媒体查询内启用 */
+.mbar{
+  display:none;position:sticky;top:0;z-index:30;height:var(--mbar-h);
+  align-items:center;gap:6px;padding:0 8px;
+  background:rgba(232,229,222,.94);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line);
+}
+.mbar-btn{width:34px;height:34px;flex:none}
+.mbar-btn svg{width:18px;height:18px}
+.mbar-name{font-size:14px;font-weight:600;letter-spacing:-.015em}
+.mbar-ver{
+  margin-left:auto;font-size:10.5px;color:var(--ink-3);background:var(--surface-3);
+  padding:1px 6px;border-radius:999px;font-family:var(--mono);
+}
+.nav-scrim{
+  position:fixed;inset:0;z-index:90;background:rgba(26,21,19,.38);
+  opacity:0;pointer-events:none;transition:opacity .2s var(--ease);
+}
+
 /* ---------- 页头 ---------- */
 .page-head{
   position:sticky;top:0;z-index:20;
@@ -246,6 +266,8 @@ svg{display:block}
 .tok-val:hover{color:var(--ink)}
 .tok-val:focus-visible{box-shadow:0 0 0 2px rgba(26,21,19,.12)}
 .tok-val.on{color:var(--ink);white-space:normal;word-break:break-all;text-overflow:clip;overflow:visible;padding:4px 0;line-height:1.5}
+/* 前缀固定随行显示，不参与隐藏/复制逻辑，仅作「这是 Authorization 头取值」的提示 */
+.tok-pre{color:var(--ink-4);user-select:none;font-size:12px}
 .tok-acts{display:flex;align-items:center;gap:2px;flex:none}
 
 /* ---------- 卡片 ---------- */
@@ -280,9 +302,32 @@ svg{display:block}
 }
 @media (max-width:860px){
   .app{grid-template-columns:1fr}
-  .sb{display:none}
   .g2,.g3,.g4{grid-template-columns:minmax(0,1fr)}
   .wrap{padding:0 18px}
+
+  /* 侧栏不再隐藏，改为从左侧滑出的抽屉，保证任何宽度下导航都可达 */
+  .mbar{display:flex}
+  .sb{
+    position:fixed;top:0;bottom:0;left:0;z-index:95;
+    width:min(82vw,272px);height:100vh;height:100dvh;
+    transform:translateX(-102%);visibility:hidden;
+    box-shadow:0 10px 40px rgba(26,21,19,.2);
+    transition:transform .22s var(--ease),visibility .22s var(--ease);
+  }
+  .app.nav-open .sb{transform:none;visibility:visible}
+  .app.nav-open .nav-scrim{opacity:1;pointer-events:auto}
+  body.nav-lock{overflow:hidden}
+
+  /* 页头粘在顶部条下方，避免两层吸顶互相覆盖 */
+  .page-head{top:var(--mbar-h)}
+  /* 窄屏下标题与操作按钮改为上下两行，不再互相挤压 */
+  .page-head-in{flex-wrap:wrap;gap:10px;padding:14px 0 12px;min-height:0}
+  .page-act{margin-left:0;width:100%;flex-wrap:wrap}
+  .tok-row{flex-wrap:wrap}
+
+  /* iframe 全屏页：给顶部条让出高度，视口按 dvh 计算 */
+  body.view-full .main{height:100dvh}
+  body.view-full #view{height:auto;flex:1;min-height:0}
 }
 
 /* ---------- KPI ---------- */

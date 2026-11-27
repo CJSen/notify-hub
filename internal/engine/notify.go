@@ -294,13 +294,26 @@ func (e *Engine) runFallback(ctx context.Context, snap *Snapshot, m *model.Messa
 		return fb.Name, false
 	}
 
-	ds := e.deliverChannel(ctx, snap, fb, msg, model.PhaseFallback, 0, 0, false)
+	ds := e.deliverChannel(ctx, snap, fb, fallbackMessage(msg, fb.Name), model.PhaseFallback, 0, 0, false)
 	for i := range ds {
 		ds[i].MessageID = m.ID
 		ds[i].CreatedAt = time.Now().Unix()
 	}
 	*all = append(*all, ds...)
 	return fb.Name, lastOK(ds)
+}
+
+// fallbackMessage 在转投兜底通道的正文尾部另起一行标注来源，
+// 使接收方看到的实际内容与 WebUI 投递日志展示的正文一致。
+func fallbackMessage(msg adapter.Message, channelName string) adapter.Message {
+	note := "—— 本条消息经兜底通道「" + channelName + "」送达 · " + time.Now().Format("2006-01-02 15:04")
+	out := msg
+	if strings.TrimSpace(msg.Content) == "" {
+		out.Content = note
+		return out
+	}
+	out.Content = strings.TrimRight(msg.Content, "\r\n") + "\n\n" + note
+	return out
 }
 
 func resolveChannels(snap *Snapshot, ref model.TargetRef) (enabled, disabled []*model.Channel) {

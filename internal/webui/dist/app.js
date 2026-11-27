@@ -164,7 +164,8 @@ function loginArt() {
 }
 
 function renderLogin(b = {}) {
-  document.body.classList.remove('ready');
+  // 登出/会话失效时清掉可能残留的抽屉状态，避免登录页被锁滚动
+  document.body.classList.remove('ready', 'nav-lock', 'view-full');
   $('#root').innerHTML = `<div class="login on">
     ${loginArt()}
     <div class="login-form">
@@ -276,7 +277,7 @@ function renderShell() {
   </div>`).join('');
 
   $('#root').innerHTML = `<div class="app">
-    <aside class="sb">
+    <aside class="sb" id="sb">
       <div class="sb-brand"><span class="sb-mark">${icon('i-home')}</span>
         <span class="sb-name">notify-hub</span><span class="sb-ver">${esc(state.me.version || '')}</span></div>
       <nav class="nav">${navHTML}</nav>
@@ -287,15 +288,55 @@ function renderShell() {
           <button class="out" id="logout" title="退出登录">${icon('i-logout')}</button></div>
       </div>
     </aside>
-    <div class="main"><div id="view"></div></div>
+    <div class="nav-scrim" id="nav-scrim"></div>
+    <div class="main">
+      <div class="mbar">
+        <button class="icon-btn mbar-btn" id="nav-toggle" type="button" aria-label="打开导航" aria-controls="sb" aria-expanded="false">${icon('i-menu')}</button>
+        <span class="mbar-name">notify-hub</span>
+        <span class="mbar-ver">${esc(state.me.version || '')}</span>
+      </div>
+      <div id="view"></div>
+    </div>
   </div>`;
+  bindNavDrawer();
   $('#logout').addEventListener('click', async () => {
     try { await api('/logout', { method: 'POST' }); } catch (_) {}
     state.me = null;
     renderLogin();
   });
-  $$('[data-nav]').forEach((b) => b.addEventListener('click', () => { location.hash = '#/' + b.dataset.nav; }));
+  $$('[data-nav]').forEach((b) => b.addEventListener('click', () => {
+    location.hash = '#/' + b.dataset.nav;
+    closeNavDrawer();
+  }));
   refreshShellMeta();
+}
+
+// 窄屏抽屉式导航：桌面端无副作用（.mbar 不显示，点击汉堡也不会出现）
+function setNavDrawer(on) {
+  const app = $('.app');
+  if (!app) return;
+  app.classList.toggle('nav-open', on);
+  document.body.classList.toggle('nav-lock', on);
+  const t = $('#nav-toggle');
+  if (t) {
+    t.setAttribute('aria-expanded', on ? 'true' : 'false');
+    t.setAttribute('aria-label', on ? '关闭导航' : '打开导航');
+  }
+}
+function closeNavDrawer() { setNavDrawer(false); }
+
+function bindNavDrawer() {
+  const app = $('.app');
+  if (!app) return;
+  const tg = $('#nav-toggle');
+  if (tg) tg.addEventListener('click', () => setNavDrawer(!app.classList.contains('nav-open')));
+  const sc = $('#nav-scrim');
+  if (sc) sc.addEventListener('click', closeNavDrawer);
+  if (window.__nhDrawerBound) return;
+  window.__nhDrawerBound = true;
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeNavDrawer(); });
+  // 视口放大到桌面尺寸时收起抽屉，避免遗留遮罩
+  window.addEventListener('resize', () => { if (window.innerWidth > 860) closeNavDrawer(); });
 }
 
 async function refreshShellMeta() {
@@ -995,7 +1036,7 @@ async function viewLogs(host) {
             <option value="fallback_succeeded" ${f.logStatus === 'fallback_succeeded' ? 'selected' : ''}>兜底成功</option>
             <option value="rejected" ${f.logStatus === 'rejected' ? 'selected' : ''}>被拒绝</option></select></div>
           <div class="field"><select id="lg-kind">
-            <option value="" ${f.logKind === '' ? 'selected' : ''}>默认（调用 + 重发）</option>
+            <option value="" ${f.logKind === '' ? 'selected' : ''}>默认（调用 + 重发 + 自检）</option>
             <option value="notify" ${f.logKind === 'notify' ? 'selected' : ''}>notify</option>
             <option value="manual_retry" ${f.logKind === 'manual_retry' ? 'selected' : ''}>manual_retry</option>
             <option value="probe" ${f.logKind === 'probe' ? 'selected' : ''}>probe</option>
@@ -1018,7 +1059,7 @@ async function viewLogs(host) {
         <span class="inline" style="gap:5px"><span class="dot dot--ok"></span>成功</span>
         <span class="inline" style="gap:5px"><span class="dot dot--warn"></span>部分失败 / 被抑制</span>
         <span class="inline" style="gap:5px"><span class="dot dot--err"></span>全部失败</span>
-        <span style="margin-left:auto">默认只展示 notify 与 manual_retry；probe 与 suppressed 需在类型筛选器中显式选择</span></div>
+        <span style="margin-left:auto">默认展示 notify / manual_retry / probe（自检）；suppressed 需在类型筛选器中显式选择</span></div>
     </div></div></section>`;
 
   const load = async (page = 1) => {
@@ -1039,7 +1080,7 @@ async function viewLogs(host) {
       <td class="num muted">${fmtTime(m.created_at)}</td>
       <td><span class="mono" style="font-size:11px;color:var(--ink-2)">${esc(m.id.slice(0, 12))}…</span></td>
       <td class="mono" style="font-size:11.5px">${esc(m.target)}</td>
-      <td>${msgStatus(m.status)}${m.kind === 'manual_retry' ? ' <span class="tag">重发</span>' : ''}</td>
+      <td>${msgStatus(m.status)}${m.kind === 'manual_retry' ? ' <span class="tag">重发</span>' : ''}${m.kind === 'probe' ? ' <span class="tag tag--accent">自检</span>' : ''}</td>
       <td><span class="num" style="font-size:11.5px"><b style="color:var(--ok-ink)">${m.channel_success}</b> / <b style="color:var(--err-ink)">${m.channel_failed}</b> / <span class="dim">${m.channel_skipped}</span></span></td>
       <td class="r num muted">${fmtDur(m.duration_ms)}</td>
       <td>${m.source ? `<span class="tag tag--mono">${esc(m.source)}</span>` : '<span class="dim">—</span>'}</td>
@@ -1095,12 +1136,18 @@ async function openLog(id) {
       <div><b>${failCount} 个通道失败${m.fallback_used ? `，已转投兜底通道 ${esc(m.fallback_name || '')}` : ''}。</b>
       调用方收到 <span class="mono" style="font-size:11px">${m.status === 'partial_failed' ? '207 / errcode 2001' : m.fallback_used ? '200 / errcode 0' : '500 / errcode 6002'}</span>。</div></div>` : '';
 
+  // 最终由兜底通道送达时，在正文尾部另起一行标注，避免只看正文时分不清来源
+  const bodyText = (m.title ? '【' + m.title + '】\n' : '') + (m.content || '') + (m.link ? '\n\n' + m.link : '');
+  const fbNote = m.fallback_used
+    ? `\n\n—— 本条消息经兜底通道「${m.fallback_name || m.fallback_channel || '兜底'}」送达${m.finished_at ? ' · ' + fmtFull(m.finished_at) : ''}`
+    : '';
+
   $('#log-body').innerHTML = `
     ${notice}
     <div class="msg-block" style="margin-bottom:6px">
       <div class="h">${icon('i-send')}消息全文 · 纯文本 · ${m.content_len} 字符
         <div class="r"><button class="btn btn-sm btn-quiet" data-copy="${esc(m.content)}">复制</button></div></div>
-      <pre>${esc((m.title ? '【' + m.title + '】\n' : '') + (m.content || '') + (m.link ? '\n\n' + m.link : ''))}</pre>
+      <pre>${esc(bodyText + fbNote)}</pre>
     </div>
     <div class="inline" style="gap:6px;margin-bottom:18px;flex-wrap:wrap">
       ${m.title ? `<span class="tag">title</span><span class="muted" style="font-size:11.5px">${esc(m.title)}</span>` : ''}
@@ -1171,7 +1218,7 @@ async function viewToken(host) {
         <div class="card-body">
           <div class="tok-row">
             <div class="tok-box">
-              <span class="tok-val mono" id="tk-val" role="button" tabindex="0" title="点击复制 Token">${esc(t.masked)}</span>
+              <span class="tok-val mono" id="tk-val" role="button" tabindex="0" title="点击复制 Token（含 Bearer 前缀）"><span class="tok-pre">Bearer </span><span id="tk-body">${esc(t.masked)}</span></span>
               <span class="tok-acts">
                 <button class="icon-btn" id="tk-eye" type="button" title="显示 Token" aria-label="显示 Token" aria-pressed="false"${t.set ? '' : ' disabled'}>${icon('i-eye')}</button>
                 <button class="icon-btn" id="tk-copy" type="button" title="复制 Token" aria-label="复制 Token"${t.set ? '' : ' disabled'}>${icon('i-copy')}</button>
@@ -1179,7 +1226,7 @@ async function viewToken(host) {
             </div>
             <button class="btn btn-danger" id="tk-reset">${icon('i-refresh')}重置 Token</button>
           </div>
-          <p class="hint" style="margin-top:8px">默认隐藏；点眼睛显示明文，点 Token 本体或右侧复制按钮均可复制。每次查看明文都会写入审计日志。</p>
+          <p class="hint" style="margin-top:8px">默认隐藏；点眼睛显示明文，点 Token 本体或右侧复制按钮均可复制，复制内容为完整的 <span class="mono" style="font-size:11px">Bearer nh_…</span>，可直接用作 <span class="mono" style="font-size:11px">Authorization</span> 头的值。每次查看明文都会写入审计日志。</p>
           <div class="hr"></div>
           <div class="grid g4" style="gap:18px">
             <div><div class="kpi-t">创建时间</div><div style="font-size:13px;font-weight:550;margin-top:5px">${t.created_at ? fmtFull(t.created_at) : '—'}</div>
@@ -1218,6 +1265,7 @@ curl -X POST ${esc(location.origin)}/api/v1/notify \\
     </div></div></section>`;
 
   const tkVal = $('#tk-val');
+  const tkBody = $('#tk-body');
   const tkEye = $('#tk-eye');
   const revealed = { on: false };
   const getPlain = async () => {
@@ -1229,7 +1277,7 @@ curl -X POST ${esc(location.origin)}/api/v1/notify \\
   };
   const show = (on) => {
     revealed.on = on;
-    tkVal.textContent = on ? plain : t.masked;
+    tkBody.textContent = on ? plain : t.masked;
     tkVal.classList.toggle('on', on);
     tkEye.innerHTML = icon(on ? 'i-eye-off' : 'i-eye');
     tkEye.title = on ? '隐藏 Token' : '显示 Token';
@@ -1241,8 +1289,9 @@ curl -X POST ${esc(location.origin)}/api/v1/notify \\
     try { await getPlain(); show(true); }
     catch (e) { toast(e.message, 'err'); }
   };
+  // 复制始终带 Bearer 前缀，粘贴即可作为 Authorization 头使用
   const copy = async () => {
-    try { copyText(await getPlain()); }
+    try { copyText('Bearer ' + (await getPlain())); }
     catch (e) { toast(e.message, 'err'); }
   };
   tkEye.addEventListener('click', toggle);
@@ -1256,8 +1305,9 @@ curl -X POST ${esc(location.origin)}/api/v1/notify \\
       const r = await api('/token/reset', { method: 'POST', body: { confirm: 'RESET' } });
       plain = '';
       closeModals();
-      $('#reveal-token').textContent = r.token;
-      $('#reveal-copy').onclick = () => copyText(r.token);
+      $('#reveal-token').textContent = 'Bearer ' + r.token;
+      $('#reveal-copy').onclick = () => copyText('Bearer ' + r.token);
+      // .txt 保留裸 token（供脚本落盘），复制与展示为完整 Bearer 值
       $('#reveal-download').onclick = () => downloadText('notify-hub-token.txt', r.token + '\n');
       openModal('md-reveal');
       toast('Token 已重置，旧值立即失效', 'warn');

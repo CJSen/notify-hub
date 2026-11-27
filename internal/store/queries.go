@@ -15,7 +15,7 @@ type MessageFilter struct {
 	To       int64
 	Target   string
 	Status   string // ok / partial_failed / failed / rejected
-	Kind     string // 空 = notify + manual_retry
+	Kind     string // 空 = notify + manual_retry + probe
 	Source   string
 	Q        string
 	Page     int
@@ -30,7 +30,9 @@ func (f MessageFilter) where() (string, []any) {
 
 	switch f.Kind {
 	case "":
-		cond = append(cond, "kind IN ('notify','manual_retry')")
+		// 兜底自检（probe）也属于投递日志，默认可见，便于核对自检是否真的发出。
+		// 成功率 / 兜底触发率等统计仍只统计 notify + manual_retry。
+		cond = append(cond, "kind IN ('notify','manual_retry','probe')")
 	case "all":
 	default:
 		cond = append(cond, "kind = ?")
