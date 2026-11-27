@@ -7,12 +7,14 @@ import (
 	"notifyhub/internal/provider/contract"
 	"notifyhub/internal/provider/qq"
 	"notifyhub/internal/provider/registry"
+	"notifyhub/internal/provider/telegram"
 )
 
 // RegisterAll 按目录名顺序注册全部 Provider；env 由主程序注入。
 func RegisterAll(reg *registry.Registry, env *contract.Env) error {
 	all := []contract.Provider{
 		qq.New(env),
+		telegram.New(env),
 	}
 	for _, p := range all {
 		if err := reg.Register(p); err != nil {
