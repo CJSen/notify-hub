@@ -419,6 +419,8 @@ tr:hover .row-act .icon-btn,tr:focus-within .row-act .icon-btn{color:var(--ink-2
 #tbl-channels tr:hover .row-act .icon-btn{color:var(--ink-2)}
 #tbl-channels .row-act .icon-btn:hover{background:rgba(26,21,19,.06);color:var(--ink)}
 /* 日志行整行可点开明细 */
+#tbl-channels tbody tr[data-row]{cursor:pointer}
+#tbl-channels tbody tr[data-row]:hover{background:var(--surface-2)}
 #tbl-logs tbody tr{cursor:pointer}
 #tbl-logs tbody tr:hover{background:var(--surface-2)}
 .trunc{display:block;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-3);font-family:var(--mono);font-size:11px}

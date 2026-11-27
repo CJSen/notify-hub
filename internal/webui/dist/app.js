@@ -99,6 +99,13 @@ function typeBadge(t, small = false) {
 }
 function providerForChannel(c) { return (state.providers || []).find((p) => p.channel_type === c.type && p.admin_ui); }
 
+// 打开平台管理页面并定位到某个通道：mode=edit 可编辑，mode=view 只读明细。
+function openChannelPage(c, mode) {
+  const p = providerForChannel(c);
+  if (!p) { toast('该平台未提供独立管理页面', 'err'); return; }
+  location.hash = '#/p/' + encodeURIComponent(p.name) + '?' + mode + '=' + encodeURIComponent(c.id);
+}
+
 const MSG_STATUS = {
   succeeded: ['成功', 'ok'],
   fallback_succeeded: ['兜底成功', 'warn'],
@@ -663,7 +670,7 @@ async function viewChannels(host) {
     $('#ch-rows').innerHTML = list.length ? list.map((c) => {
       const total = c.success_7d + c.failed_7d;
       const rate = total ? (c.success_7d / total) * 100 : null;
-      return `<tr>
+      return `<tr data-row="${c.id}">
         <td><div class="name">${typeBadge(c.type)}<div style="min-width:0"><b>${esc(c.name)}</b>
           <div class="mono" style="font-size:10.5px;color:var(--ink-4)">${c.is_fallback ? '兜底通道' : c.groups.length ? '属于 ' + c.groups.map((g) => esc(g.name)).join('、') : '未加入分组'}</div></div></div></td>
         <td class="muted">${typeLabel(c.type)}</td>
@@ -693,9 +700,13 @@ async function viewChannels(host) {
     }));
     $$('[data-edit]').forEach((b) => b.addEventListener('click', () => {
       const c = all.find((x) => x.id === b.dataset.edit);
-      const p = c && providerForChannel(c);
-      if (!p) { toast('该平台未提供独立管理页面', 'err'); return; }
-      location.hash = '#/p/' + encodeURIComponent(p.name) + '?edit=' + encodeURIComponent(c.id);
+      if (c) openChannelPage(c, 'edit');
+    }));
+    // 行内非交互区域：打开只读明细（复用平台管理页面的表单，仅去掉可编辑能力）
+    $$('#ch-rows tr[data-row]').forEach((tr) => tr.addEventListener('click', (e) => {
+      if (e.target.closest('button, a, input, select, label')) return;
+      const c = all.find((x) => x.id === tr.dataset.row);
+      if (c) openChannelPage(c, 'view');
     }));
     $$('[data-del]').forEach((b) => b.addEventListener('click', () => {
       const c = all.find((x) => x.id === b.dataset.del);
@@ -1224,9 +1235,10 @@ async function viewToken(host) {
                 <button class="icon-btn" id="tk-copy" type="button" title="复制 Token" aria-label="复制 Token"${t.set ? '' : ' disabled'}>${icon('i-copy')}</button>
               </span>
             </div>
+            <button class="btn btn-line" id="tk-env" type="button" title="复制 export NH_TOKEN='nh_…'"${t.set ? '' : ' disabled'}>${icon('i-key')}复制 export</button>
             <button class="btn btn-danger" id="tk-reset">${icon('i-refresh')}重置 Token</button>
           </div>
-          <p class="hint" style="margin-top:8px">默认隐藏；点眼睛显示明文，点 Token 本体或右侧复制按钮均可复制，复制内容为完整的 <span class="mono" style="font-size:11px">Bearer nh_…</span>，可直接用作 <span class="mono" style="font-size:11px">Authorization</span> 头的值。每次查看明文都会写入审计日志。</p>
+          <p class="hint" style="margin-top:8px">默认隐藏；点眼睛显示明文，点 Token 本体或右侧复制按钮均可复制，复制内容为完整的 <span class="mono" style="font-size:11px">Bearer nh_…</span>，可直接用作 <span class="mono" style="font-size:11px">Authorization</span> 头的值。点「复制 export」得到 <span class="mono" style="font-size:11px">export NH_TOKEN='nh_…'</span>（裸 token），配合 <span class="mono" style="font-size:11px">Authorization: Bearer $NH_TOKEN</span> 直接可用。每次查看明文都会写入审计日志。</p>
           <div class="hr"></div>
           <div class="grid g4" style="gap:18px">
             <div><div class="kpi-t">创建时间</div><div style="font-size:13px;font-weight:550;margin-top:5px">${t.created_at ? fmtFull(t.created_at) : '—'}</div>
@@ -1298,6 +1310,11 @@ curl -X POST ${esc(location.origin)}/api/v1/notify \\
   tkVal.addEventListener('click', copy);
   tkVal.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copy(); } });
   $('#tk-copy').addEventListener('click', copy);
+  // 复制环境变量：裸 token，供 curl -H "Authorization: Bearer $NH_TOKEN" 直接引用
+  $('#tk-env').addEventListener('click', async () => {
+    try { copyText(`export NH_TOKEN='${await getPlain()}'`); }
+    catch (e) { toast(e.message, 'err'); }
+  });
   $('#tk-reset').addEventListener('click', () => { $('#reset-word').value = ''; $('#reset-err').style.display = 'none'; openModal('md-token-reset'); });
   $('#do-reset').addEventListener('click', async () => {
     if ($('#reset-word').value.trim() !== 'RESET') { $('#reset-err').style.display = 'flex'; return; }

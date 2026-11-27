@@ -130,8 +130,9 @@ function notifyHost() {
 function openFromQuery() {
   const q = new URLSearchParams(location.search);
   if (q.has('edit')) openForm(q.get('edit'));
+  else if (q.has('view')) openForm(q.get('view'), true); // 主控制台点行打开只读明细
   else if (q.has('new')) openForm(null);
-  if (q.has('edit') || q.has('new')) history.replaceState(null, '', location.pathname);
+  if (q.has('edit') || q.has('view') || q.has('new')) history.replaceState(null, '', location.pathname);
 }
 
 /* ---------------- 列表 ---------------- */
@@ -150,7 +151,7 @@ function renderList() {
   $('#plg-rows').innerHTML = rows.map((c) => {
     const cfg = c.config || {};
     const tt = cfg.target_type === 'c2c' ? 'c2c' : 'group';
-    return `<tr>
+    return `<tr data-row="${esc(c.id)}">
       <td><div class="name"><b>${esc(c.name)}</b>
         <div class="mono" style="font-size:10.5px;color:var(--ink-4)">${
           c.is_fallback ? '兜底通道' : c.groups && c.groups.length ? '属于 ' + c.groups.map((g) => esc(g.name)).join('、') : '未加入分组'
@@ -181,6 +182,11 @@ function bindRows() {
     b.disabled = false;
   }));
   $$('[data-edit]').forEach((b) => b.addEventListener('click', () => openForm(b.dataset.edit)));
+  // 行内非交互区域 → 只读明细
+  $$('#plg-rows tr[data-row]').forEach((tr) => tr.addEventListener('click', (e) => {
+    if (e.target.closest('button, a, input, select, label')) return;
+    openForm(tr.dataset.row, true);
+  }));
   $$('[data-del]').forEach((b) => b.addEventListener('click', () => {
     const c = state.channels.find((x) => x.id === b.dataset.del);
     if (!c) return;
@@ -231,11 +237,29 @@ function syncTargetType(tt) {
   if (h) h.textContent = targetTypeHint(tt);
 }
 
-function openForm(id) {
+// 只读态：禁用表单控件、隐藏保存类按钮，标题切到「通道详情」。
+function applyReadonly(on) {
+  const dw = $('#dw-channel');
+  if (!dw) return;
+  dw.classList.toggle('ro', on);
+  $$('.drawer-body input, .drawer-body select, .drawer-body textarea', dw).forEach((el) => { el.disabled = on; });
+  $$('.drawer-body button', dw).forEach((b) => { if (b.id === 'pf-curl-copy') return; b.disabled = on; });
+  $$('.drawer-foot .btn', dw).forEach((b) => {
+    if (b.hasAttribute('data-close')) { b.textContent = on ? '关闭' : '取消'; return; }
+    b.style.display = on ? 'none' : '';
+  });
+  const p = dw.querySelector('.drawer-head p');
+  if (p) {
+    p.dataset.orig = p.dataset.orig || p.textContent;
+    p.textContent = on ? '只读明细。需要修改请在通道列表中点「编辑」。' : p.dataset.orig;
+  }
+}
+
+function openForm(id, readonly = false) {
   const c = id ? state.channels.find((x) => x.id === id) : null;
   if (id && !c) { toast('通道不存在', 'err'); return; }
   state.editing = c || null;
-  $('#dw-channel-t').textContent = c ? `编辑通道 · ${c.name}` : '新增 QQ 通道';
+  $('#dw-channel-t').textContent = readonly && c ? `通道详情 · ${c.name}` : (c ? `编辑通道 · ${c.name}` : '新增 QQ 通道');
   $('#pf-name').value = c ? c.name : '';
   $('#pf-appid').value = c && c.config ? c.config.app_id || '' : '';
   $('#pf-secret').value = '';
@@ -254,6 +278,7 @@ function openForm(id) {
   }).join('') : '<span class="hint">还没有分组</span>';
   $$('#pf-groups .chip').forEach((b) => b.addEventListener('click', () => b.classList.toggle('on')));
   updateCurl();
+  applyReadonly(readonly);
   openDrawer('dw-channel');
 }
 

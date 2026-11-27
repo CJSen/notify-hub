@@ -36,6 +36,18 @@
 .plg-card-head .sub{font-size:11.5px;color:var(--ink-3)}
 .plg-hint{margin-left:auto;font-size:11.5px;color:var(--ink-4)}
 
+/* 主控制台点行打开的只读明细：控件禁用但仍清晰可读 */
+#plg-tbl tbody tr[data-row]{cursor:pointer}
+#plg-tbl tbody tr[data-row]:hover{background:var(--surface-2)}
+#dw-channel.ro .drawer-body input[disabled],
+#dw-channel.ro .drawer-body select[disabled],
+#dw-channel.ro .drawer-body textarea[disabled]{
+  color:var(--ink);-webkit-text-fill-color:var(--ink);opacity:1;cursor:default;
+  background:var(--surface-2);border-color:var(--line-2);
+}
+#dw-channel.ro .drawer-body button[disabled]{opacity:.55;pointer-events:none}
+#dw-channel.ro .drawer-body .chip[disabled]{cursor:default}
+
 @media (max-width:720px){
   .plg-bar-in{padding:12px 16px;height:auto;flex-wrap:wrap;gap:10px}
   .plg-acts{margin-left:0;width:100%}

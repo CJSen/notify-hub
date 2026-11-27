@@ -94,15 +94,16 @@ async function loadAll() {
 function openFromQuery() {
   const q = new URLSearchParams(location.search);
   if (q.has('edit')) openForm(q.get('edit'));
+  else if (q.has('view')) openForm(q.get('view'), true); // 主控制台点行打开只读明细
   else if (q.has('new')) openForm(null);
-  if (q.has('edit') || q.has('new')) history.replaceState(null, '', location.pathname);
+  if (q.has('edit') || q.has('view') || q.has('new')) history.replaceState(null, '', location.pathname);
 }
 
 /* ---------------- 列表 ---------------- */
 
 function renderList() {
   $('#plg-count').textContent = `${state.channels.length} 个通道`;
-  $('#plg-rows').innerHTML = state.channels.length ? state.channels.map((c) => `<tr>
+  $('#plg-rows').innerHTML = state.channels.length ? state.channels.map((c) => `<tr data-row="${esc(c.id)}">
     <td><b>${esc(c.name)}</b></td>
     <td><span class="mono" style="font-size:11px">${esc((c.config || {}).webhook_url || '—')}</span></td>
     <td>${health(c)}</td>
@@ -126,6 +127,12 @@ function renderList() {
 
   $$('[data-edit]').forEach((b) => b.addEventListener('click', () => openForm(b.dataset.edit)));
 
+  // 行内非交互区域 → 只读明细
+  $$('#plg-rows tr[data-row]').forEach((tr) => tr.addEventListener('click', (e) => {
+    if (e.target.closest('button, a, input, select, label')) return;
+    openForm(tr.dataset.row, true);
+  }));
+
   $$('[data-del]').forEach((b) => b.addEventListener('click', async () => {
     if (!confirm('删除后名称会被释放，投递记录仍可追溯。确认删除？')) return;
     try {
@@ -148,16 +155,35 @@ function icon(id) {
 
 /* ---------------- 表单 ---------------- */
 
-function openForm(id) {
+// 只读态：禁用表单控件、隐藏保存类按钮，标题切到「通道详情」。
+function applyReadonly(on) {
+  const dw = $('#dw-channel');
+  if (!dw) return;
+  dw.classList.toggle('ro', on);
+  $$('.drawer-body input, .drawer-body select, .drawer-body textarea', dw).forEach((el) => { el.disabled = on; });
+  $$('.drawer-body button', dw).forEach((b) => { if (b.id === 'pf-curl-copy') return; b.disabled = on; });
+  $$('.drawer-foot .btn', dw).forEach((b) => {
+    if (b.hasAttribute('data-close')) { b.textContent = on ? '关闭' : '取消'; return; }
+    b.style.display = on ? 'none' : '';
+  });
+  const p = dw.querySelector('.drawer-head p');
+  if (p) {
+    p.dataset.orig = p.dataset.orig || p.textContent;
+    p.textContent = on ? '只读明细。需要修改请在通道列表中点「编辑」。' : p.dataset.orig;
+  }
+}
+
+function openForm(id, readonly = false) {
   const c = id ? state.channels.find((x) => x.id === id) : null;
   state.editing = c;
-  $('#dw-channel-t').textContent = c ? `编辑通道 · ${c.name}` : '新增通道';
+  $('#dw-channel-t').textContent = readonly && c ? `通道详情 · ${c.name}` : (c ? `编辑通道 · ${c.name}` : '新增通道');
   $('#pf-name').value = c ? c.name : '';
   $('#pf-url').value = c ? (c.config || {}).webhook_url || '' : '';
   $('#pf-rate').value = c ? c.rate_per_min || 20 : 20;
   $('#pf-timeout').value = c ? Math.round((c.timeout_ms || 0) / 1000) : 0;
   $('#pf-enabled').checked = c ? c.enabled : true;
   $('#pf-probe-state').textContent = '接收方需接受 POST application/json。';
+  applyReadonly(readonly);
   openDrawer('dw-channel');
 }
 
