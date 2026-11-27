@@ -802,3 +802,14 @@ tr:hover .row-act .icon-btn,tr:focus-within .row-act .icon-btn{color:var(--ink-2
 .prov-card-b{display:flex;flex-direction:column;gap:1px;min-width:0}
 .prov-card-b b{font-size:12.5px;font-weight:600;letter-spacing:-.01em}
 .prov-card-b span{font-size:11.5px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- 插件管理页（iframe 承载，外壳由主控提供） ---------- */
+body.view-full{overflow:hidden}
+body.view-full .main{height:100vh;overflow:hidden}
+body.view-full #view{height:100%}
+.view--full{height:100%}
+.view--full.on{display:flex}
+.view--full iframe{
+  flex:1;display:block;width:100%;height:100%;border:0;
+  background:var(--canvas);
+}

@@ -97,7 +97,6 @@ function typeBadge(t, small = false) {
   const label = p ? p.short_name || p.display_name || p.name : String(t).slice(0, 2);
   return `<span class="tbadge ${small ? 'tbadge--sm' : ''}">${esc(label)}</span>`;
 }
-function providerPage(p, qs = '') { return p.admin_url + qs; }
 function providerForChannel(c) { return (state.providers || []).find((p) => p.channel_type === c.type && p.admin_ui); }
 
 const MSG_STATUS = {
@@ -262,7 +261,8 @@ function navGroups() {
   if (provs.length) {
     groups.push({
       group: '渠道平台',
-      items: provs.map((p) => ({ k: 'p:' + p.name, t: p.display_name, i: 'i-plug', href: p.admin_url })),
+      // key 必须与 URL 保持一致：#/p/<name>
+      items: provs.map((p) => ({ k: 'p/' + p.name, t: p.display_name, i: 'i-plug' })),
     });
   }
   return groups;
@@ -294,10 +294,7 @@ function renderShell() {
     state.me = null;
     renderLogin();
   });
-  $$('[data-nav]').forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.href) { location.href = b.dataset.href; return; }
-    location.hash = '#/' + b.dataset.nav;
-  }));
+  $$('[data-nav]').forEach((b) => b.addEventListener('click', () => { location.hash = '#/' + b.dataset.nav; }));
   refreshShellMeta();
 }
 
@@ -328,11 +325,23 @@ const VIEWS = {
 };
 
 async function navigate(hash) {
-  const key = (hash || '#/dashboard').replace(/^#\//, '').split('?')[0] || 'dashboard';
+  const raw = (hash || '#/dashboard').replace(/^#\//, '');
+  const [keyPart, query = ''] = raw.split('?');
+  const key = keyPart || 'dashboard';
+
+  // 插件管理页：外壳（侧栏/页头/认证）由主控提供，内容整页放进 iframe，
+  // 这样插件的脚本与样式天然隔离，新增 Provider 也不需要改主控。
+  if (key.startsWith('p/')) {
+    $$('[data-nav]').forEach((b) => b.classList.toggle('on', b.dataset.nav === key));
+    renderProviderView(key.slice(2), query);
+    return;
+  }
+
   const fn = VIEWS[key] || viewDashboard;
   $$('[data-nav]').forEach((b) => b.classList.toggle('on', b.dataset.nav === key));
   const host = $('#view');
   if (!host) return;
+  document.body.classList.remove('view-full');
   host.innerHTML = `<section class="view on"><div class="content"><div class="wrap" style="padding-top:40px">
     <div class="hint">加载中…</div></div></div></section>`;
   try {
@@ -344,7 +353,35 @@ async function navigate(hash) {
   }
 }
 
+// provider 路由：#/p/<name>[?new=1 | ?edit=<id>]
+function renderProviderView(name, query) {
+  const host = $('#view');
+  if (!host) return;
+  const p = (state.providers || []).find((x) => x.name === name && x.admin_ui);
+  if (!p) {
+    document.body.classList.remove('view-full');
+    host.innerHTML = `<section class="view on"><div class="content"><div class="wrap" style="padding-top:40px">
+      <div class="notice notice--err">${icon('i-alert')}<div>渠道平台「${esc(name)}」没有管理页面，或尚未注册。</div></div></div></div></section>`;
+    return;
+  }
+  const qs = new URLSearchParams(query);
+  qs.set('embed', '1');
+  const src = p.admin_url + '?' + qs.toString();
+  const cur = host.querySelector('iframe[data-src]');
+  document.body.classList.add('view-full');
+  if (cur && cur.dataset.src === src) return; // 同一页重复点击不重载 iframe
+  host.innerHTML = `<section class="view view--full on">
+    <iframe src="${esc(src)}" data-src="${esc(src)}" title="${esc(p.display_name)} 管理页面" loading="eager"></iframe>
+  </section>`;
+}
+
 window.addEventListener('hashchange', () => navigate(location.hash));
+
+// 插件页（iframe）完成增删改后通知外壳刷新计数；约定消息类型 nh:meta-changed。
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin) return;
+  if (e.data && e.data.type === 'nh:meta-changed') refreshShellMeta();
+});
 document.addEventListener('DOMContentLoaded', boot);
 
 /* ---------------- 概览 ---------------- */
@@ -617,7 +654,7 @@ async function viewChannels(host) {
       const c = all.find((x) => x.id === b.dataset.edit);
       const p = c && providerForChannel(c);
       if (!p) { toast('该平台未提供独立管理页面', 'err'); return; }
-      location.href = providerPage(p, '?edit=' + encodeURIComponent(c.id));
+      location.hash = '#/p/' + encodeURIComponent(p.name) + '?edit=' + encodeURIComponent(c.id);
     }));
     $$('[data-del]').forEach((b) => b.addEventListener('click', () => {
       const c = all.find((x) => x.id === b.dataset.del);
@@ -655,11 +692,15 @@ function openProviderPicker() {
     toast('当前没有带管理页面的渠道平台', 'err');
     return;
   }
-  $('#prov-pick').innerHTML = provs.map((p) => `<a class="prov-card" href="${esc(providerPage(p, '?new=1'))}">
+  $('#prov-pick').innerHTML = provs.map((p) => `<button class="prov-card" data-prov="${esc(p.name)}">
     <span class="tbadge">${esc(p.short_name || p.display_name)}</span>
     <span class="prov-card-b"><b>${esc(p.display_name)}</b><span>${esc(p.description || '')}</span></span>
     ${icon('i-chev')}
-  </a>`).join('');
+  </button>`).join('');
+  $$('#prov-pick [data-prov]').forEach((b) => b.addEventListener('click', () => {
+    closeModals();
+    location.hash = '#/p/' + encodeURIComponent(b.dataset.prov) + '?new=1';
+  }));
   openModal('md-pick-provider');
 }
 
