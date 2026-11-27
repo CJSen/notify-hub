@@ -146,7 +146,7 @@ async function boot() {
 function loginArt() {
   return `<div class="login-art">
     <svg class="grain" viewBox="0 0 600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <defs><radialGradient id="gl" cx="30%" cy="20%" r="80%"><stop offset="0" stop-color="#2B46E0" stop-opacity=".38"/><stop offset="1" stop-color="#2B46E0" stop-opacity="0"/></radialGradient></defs>
+      <defs><radialGradient id="gl" cx="30%" cy="20%" r="80%"><stop offset="0" stop-color="#2A3FE0" stop-opacity=".42"/><stop offset="1" stop-color="#2A3FE0" stop-opacity="0"/></radialGradient></defs>
       <rect width="600" height="900" fill="url(#gl)"/>
       <g stroke="#fff" stroke-opacity=".09" stroke-width="1"><path d="M0 150h600M0 300h600M0 450h600M0 600h600M0 750h600"/><path d="M100 0v900M250 0v900M400 0v900M550 0v900"/></g>
       <g fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="1.2"><path d="M120 560 250 470 380 520 500 400"/><circle cx="120" cy="560" r="4" fill="#fff" fill-opacity=".7"/><circle cx="250" cy="470" r="4" fill="#fff" fill-opacity=".7"/><circle cx="380" cy="520" r="4" fill="#fff" fill-opacity=".7"/><circle cx="500" cy="400" r="4" fill="#fff" fill-opacity=".7"/></g>
@@ -355,19 +355,19 @@ function lineChart(trend) {
     if (!total) return '';
     const bw = Math.max(3, Math.min(14, (W - padL - padR) / pts.length - 4));
     const h = ((H - padT - padB) * total) / max;
-    return `<rect x="${x(i) - bw / 2}" y="${y(total)}" width="${bw}" height="${h}" rx="2" fill="#14161A" opacity=".07"/>`;
+    return `<rect x="${x(i) - bw / 2}" y="${y(total)}" width="${bw}" height="${h}" rx="2" fill="#1A1513" opacity=".07"/>`;
   }).join('');
   const grid = [0, 0.25, 0.5, 0.75, 1].map((f) => {
     const gy = padT + (H - padT - padB) * f;
-    return `<line x1="${padL}" y1="${gy}" x2="${W - padR}" y2="${gy}" stroke="#EFEEE7"/><text x="4" y="${gy + 3}" font-size="9" fill="#9AA0A7">${Math.round(max * (1 - f))}</text>`;
+    return `<line x1="${padL}" y1="${gy}" x2="${W - padR}" y2="${gy}" stroke="#DED6CD"/><text x="4" y="${gy + 3}" font-size="9" fill="#7A7069">${Math.round(max * (1 - f))}</text>`;
   }).join('');
   const labels = pts.map((p, i) => (pts.length > 12 && i % Math.ceil(pts.length / 6) !== 0)
-    ? '' : `<text x="${x(i)}" y="${H - 6}" font-size="9.5" fill="#9AA0A7" text-anchor="middle">${esc(p.label)}</text>`).join('');
+    ? '' : `<text x="${x(i)}" y="${H - 6}" font-size="9.5" fill="#7A7069" text-anchor="middle">${esc(p.label)}</text>`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:200px;overflow:visible">
     ${grid}${bars}
-    <path d="${area}" fill="#0F7A55" opacity=".06"/>
-    <path d="${path('failed')}" fill="none" stroke="#C0352B" stroke-width="1.4" stroke-dasharray="3 3"/>
-    <path d="${path('succeeded')}" fill="none" stroke="#14161A" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="${area}" fill="#0A7A56" opacity=".06"/>
+    <path d="${path('failed')}" fill="none" stroke="#B93020" stroke-width="1.4" stroke-dasharray="3 3"/>
+    <path d="${path('succeeded')}" fill="none" stroke="#1A1513" stroke-width="1.8" stroke-linejoin="round"/>
     ${labels}</svg>`;
 }
 
@@ -407,11 +407,11 @@ async function viewDashboard(host) {
         <div class="card kpi"><div class="kpi-t">${icon('i-send')}投递消息</div>
           <div class="kpi-v num">${fmtNum(c.messages)}<small>条</small></div>
           <div class="kpi-m">${delta(c.messages, p.messages) || '<span>统计排除自检与被抑制</span>'}</div>
-          ${spark(trend.map((t) => t.succeeded), '#0F7A55')}</div>
+          ${spark(trend.map((t) => t.succeeded), '#0A7A56')}</div>
         <div class="card kpi"><div class="kpi-t">${icon('i-check')}投递成功率</div>
           <div class="kpi-v num">${(Number(c.success_rate) || 0).toFixed(2)}<small>%</small></div>
           <div class="kpi-m"><span>失败 ${c.delivery_failed} · 跳过 ${c.delivery_skipped}</span></div>
-          ${spark(trend.map((t) => t.failed), '#C0352B')}</div>
+          ${spark(trend.map((t) => t.failed), '#B93020')}</div>
         <div class="card kpi"><div class="kpi-t">${icon('i-clock')}投递耗时</div>
           <div class="kpi-v num">${c.p50_ms}<small>ms · P50</small></div>
           <div class="kpi-m"><span>P95 <b class="num" style="color:var(--ink-2)">${c.p95_ms} ms</b></span></div></div>
@@ -427,9 +427,9 @@ async function viewDashboard(host) {
         <div class="card"><div class="card-head"><h3>投递趋势</h3>
           <span class="sub">${state.range === 'today' ? '按小时聚合' : '按天聚合'}</span>
           <div class="r"><div class="chart-legend">
-            <span class="k"><span class="sw-line" style="background:#14161A"></span>成功</span>
-            <span class="k"><span class="sw-line" style="background:#C0352B"></span>失败</span>
-            <span class="k"><span class="sw-line" style="background:#B26A00;height:0;border-top:2px dashed #B26A00"></span>兜底</span>
+            <span class="k"><span class="sw-line" style="background:#1A1513"></span>成功</span>
+            <span class="k"><span class="sw-line" style="background:#B93020"></span>失败</span>
+            <span class="k"><span class="sw-line" style="background:#8A5610;height:0;border-top:2px dashed #8A5610"></span>兜底</span>
           </div></div></div>
           <div class="card-body" style="padding-bottom:6px">${lineChart(trend)}</div>
           <div class="card-foot" style="display:flex;gap:18px"><span>消息 ${fmtNum(c.messages)} 条 · 投递尝试 ${fmtNum(c.deliveries)} 次</span>
@@ -474,12 +474,12 @@ async function viewDashboard(host) {
 
       <div class="grid g3" style="margin-top:14px">
         <div class="card card-body tight" style="display:flex;align-items:center;gap:10px">
-          <span class="tbadge" style="background:var(--ok-tint);color:var(--ok-ink);border-color:#D3ECDD">DB</span>
+          <span class="tbadge" style="background:var(--ok-tint);color:var(--ok-ink);border-color:var(--ok-line)">DB</span>
           <div><b style="font-size:12.5px;font-weight:600">SQLite WAL · 可读写</b>
           <div style="font-size:11px;color:var(--ink-3)">readyz 正常 · ${(d.db_size || 0) ? (d.db_size / 1048576).toFixed(1) + ' MB' : '—'}</div></div>
           <span class="st st--ok" style="margin-left:auto"><i></i>ok</span></div>
         <div class="card card-body tight" style="display:flex;align-items:center;gap:10px">
-          <span class="tbadge" style="background:var(--accent-tint);color:var(--accent-ink);border-color:#DDE2FD">API</span>
+          <span class="tbadge" style="background:var(--accent-tint);color:var(--accent-ink);border-color:var(--accent-line)">API</span>
           <div><b style="font-size:12.5px;font-weight:600">全局 QPS ${(d.qps || 0).toFixed(1)} / ${d.qps_limit || 10}</b>
           <div style="font-size:11px;color:var(--ink-3)">最近 1 分钟</div></div>
           <span class="st st--ok" style="margin-left:auto"><i></i>宽松</span></div>
