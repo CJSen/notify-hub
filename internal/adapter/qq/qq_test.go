@@ -2,44 +2,18 @@ package qq
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"testing"
+	"time"
+
+	"github.com/tencent-connect/botgo/errs"
+	"github.com/tencent-connect/botgo/openapi"
 
 	"notifyhub/internal/adapter"
 )
-
-func newFake(t *testing.T) (*httptest.Server, *int32, *[]string) {
-	t.Helper()
-	var tokenCalls int32
-	var bodies []string
-	mux := http.NewServeMux()
-	mux.HandleFunc("/app/getAppAccessToken", func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt32(&tokenCalls, 1)
-		if !strings.Contains(r.Header.Get("Content-Type"), "application/json") {
-			t.Errorf("token 请求缺少 Content-Type")
-		}
-		json.NewEncoder(w).Encode(map[string]any{"access_token": "tok-1", "expires_in": 7200})
-	})
-	mux.HandleFunc("/v2/groups/", func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.Header.Get("Authorization"), "QQBot ") {
-			w.WriteHeader(401)
-			json.NewEncoder(w).Encode(map[string]any{"code": 401, "message": "unauthorized"})
-			return
-		}
-		raw, _ := io.ReadAll(r.Body)
-		bodies = append(bodies, string(raw))
-		json.NewEncoder(w).Encode(map[string]any{"id": "msg-1", "timestamp": "1700000000"})
-	})
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-	return srv, &tokenCalls, &bodies
-}
 
 func cfg() map[string]string {
 	return map[string]string{
@@ -47,112 +21,8 @@ func cfg() map[string]string {
 	}
 }
 
-func TestSendAndTokenCache(t *testing.T) {
-	srv, tokenCalls, bodies := newFake(t)
-	s := New(srv.Client(), WithTokenURL(srv.URL+"/app/getAppAccessToken"), WithAPIBase(srv.URL))
-
-	for i := 0; i < 3; i++ {
-		res, err := s.Send(context.Background(), cfg(), adapter.Message{Title: "标题", Content: "正文", Link: "https://a.b/c"})
-		if err != nil {
-			t.Fatalf("send %d: %v", i, err)
-		}
-		if res.PlatformMsgID != "msg-1" {
-			t.Fatalf("msg id = %q", res.PlatformMsgID)
-		}
-	}
-	if got := atomic.LoadInt32(tokenCalls); got != 1 {
-		t.Fatalf("access_token 应共享缓存，实际请求 %d 次", got)
-	}
-	if len(*bodies) != 3 {
-		t.Fatalf("bodies = %d", len(*bodies))
-	}
-	var payload struct {
-		Content string `json:"content"`
-		MsgType int    `json:"msg_type"`
-	}
-	if err := json.Unmarshal([]byte((*bodies)[0]), &payload); err != nil {
-		t.Fatal(err)
-	}
-	if payload.MsgType != 0 {
-		t.Fatalf("msg_type = %d", payload.MsgType)
-	}
-	want := "【标题】\n正文\n\nhttps://a.b/c"
-	if payload.Content != want {
-		t.Fatalf("content = %q", payload.Content)
-	}
-}
-
-func TestTruncate(t *testing.T) {
-	srv, _, bodies := newFake(t)
-	s := New(srv.Client(), WithTokenURL(srv.URL+"/app/getAppAccessToken"), WithAPIBase(srv.URL))
-
-	long := strings.Repeat("汉", 1200)
-	res, err := s.Send(context.Background(), cfg(), adapter.Message{Content: long})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !res.Truncated {
-		t.Fatal("应标记截断")
-	}
-	var payload struct {
-		Content string `json:"content"`
-	}
-	json.Unmarshal([]byte((*bodies)[0]), &payload)
-	if n := len([]rune(payload.Content)); n > 1000 {
-		t.Fatalf("截断后 %d 字符，超过上限", n)
-	}
-	if !strings.HasSuffix(payload.Content, "…（内容已截断）") {
-		t.Fatalf("缺少截断提示: ...%s", payload.Content[len(payload.Content)-20:])
-	}
-}
-
-func TestErrorMapping(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/app/getAppAccessToken", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(400)
-		json.NewEncoder(w).Encode(map[string]any{"code": 100007, "message": "appid invalid"})
-	})
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-	s := New(srv.Client(), WithTokenURL(srv.URL+"/app/getAppAccessToken"), WithAPIBase(srv.URL))
-
-	_, err := s.Send(context.Background(), cfg(), adapter.Message{Content: "x"})
-	if !errors.Is(err, adapter.ErrConfig) {
-		t.Fatalf("want ErrConfig, got %v", err)
-	}
-	if adapter.ErrorCode(err) != "config_error" {
-		t.Fatalf("code = %s", adapter.ErrorCode(err))
-	}
-}
-
-func TestRateLimitRetryAfter(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/app/getAppAccessToken", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]any{"access_token": "t", "expires_in": 7200})
-	})
-	mux.HandleFunc("/v2/groups/", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Retry-After", "3")
-		w.WriteHeader(429)
-		json.NewEncoder(w).Encode(map[string]any{"code": 22009, "message": "too many requests"})
-	})
-	srv := httptest.NewServer(mux)
-	defer srv.Close()
-	s := New(srv.Client(), WithTokenURL(srv.URL+"/app/getAppAccessToken"), WithAPIBase(srv.URL))
-
-	_, err := s.Send(context.Background(), cfg(), adapter.Message{Content: "x"})
-	if !errors.Is(err, adapter.ErrRetryable) {
-		t.Fatalf("want retryable, got %v", err)
-	}
-	if adapter.RetryAfterOf(err).Seconds() != 3 {
-		t.Fatalf("retry_after = %v", adapter.RetryAfterOf(err))
-	}
-	if adapter.ErrorCode(err) != "rate_limited" {
-		t.Fatalf("code = %s", adapter.ErrorCode(err))
-	}
-}
-
 func TestValidate(t *testing.T) {
-	s := New(nil)
+	s := New()
 	if err := s.Validate(cfg()); err != nil {
 		t.Fatal(err)
 	}
@@ -163,5 +33,191 @@ func TestValidate(t *testing.T) {
 	}
 	if err := s.Validate(map[string]string{"app_id": "1"}); err == nil {
 		t.Fatal("缺参数应报错")
+	}
+}
+
+func TestMeta(t *testing.T) {
+	s := New()
+	if s.Type() != "qq_bot" {
+		t.Fatalf("Type = %q", s.Type())
+	}
+	if s.MaxChars() != 1000 {
+		t.Fatalf("MaxChars = %d", s.MaxChars())
+	}
+	if got := s.Rate().PerMinute; got != 16 {
+		t.Fatalf("Rate = %v", got)
+	}
+	c := cfg()
+	c["target_id"] = "  G9  "
+	if k := s.RateKey(c); k != "G9" {
+		t.Fatalf("RateKey = %q", k)
+	}
+}
+
+func TestRender(t *testing.T) {
+	text, truncated := render(adapter.Message{Title: "标题", Content: "正文", Link: "https://a.b/c"})
+	if truncated {
+		t.Fatal("不该标记截断")
+	}
+	if want := "【标题】\n正文\n\nhttps://a.b/c"; text != want {
+		t.Fatalf("text = %q", text)
+	}
+}
+
+func TestRenderTruncate(t *testing.T) {
+	long := strings.Repeat("汉", 1200)
+	text, truncated := render(adapter.Message{Content: long})
+	if !truncated {
+		t.Fatal("应标记截断")
+	}
+	if n := len([]rune(text)); n > 1000 {
+		t.Fatalf("截断后 %d 字符，超过上限", n)
+	}
+	if !strings.HasSuffix(text, "…（内容已截断）") {
+		t.Fatalf("缺少截断提示: ...%s", text[len(text)-20:])
+	}
+}
+
+func TestParseAPIErrorRateLimited(t *testing.T) {
+	ae := parseAPIError(http.StatusTooManyRequests,
+		[]byte(`{"code":22009,"message":"too many requests","retry_after":3}`))
+	if !errors.Is(ae, adapter.ErrRetryable) {
+		t.Fatalf("want retryable, got %v", ae.Kind)
+	}
+	if ae.HTTPStatus != 429 || ae.Code != "22009" {
+		t.Fatalf("status/code = %d/%q", ae.HTTPStatus, ae.Code)
+	}
+	if ae.RetryAfter != 3*time.Second {
+		t.Fatalf("retry_after = %v", ae.RetryAfter)
+	}
+}
+
+func TestParseAPIErrorClasses(t *testing.T) {
+	cases := []struct {
+		status int
+		kind   error
+	}{
+		{http.StatusUnauthorized, adapter.ErrConfig},
+		{http.StatusForbidden, adapter.ErrConfig},
+		{http.StatusBadRequest, adapter.ErrInvalid},
+		{http.StatusNotFound, adapter.ErrInvalid},
+		{http.StatusInternalServerError, adapter.ErrRetryable},
+		{http.StatusBadGateway, adapter.ErrRetryable},
+	}
+	for _, c := range cases {
+		ae := parseAPIError(c.status, []byte(`{"code":1,"message":"boom"}`))
+		if !errors.Is(ae, c.kind) {
+			t.Fatalf("status %d: want %v, got %v", c.status, c.kind, ae.Kind)
+		}
+		if ae.Msg != "boom" {
+			t.Fatalf("status %d: msg = %q", c.status, ae.Msg)
+		}
+	}
+	// 非 JSON body 也要保留原文，便于落库排查
+	ae := parseAPIError(http.StatusBadRequest, []byte("plain text"))
+	if ae.Msg != "plain text" {
+		t.Fatalf("msg = %q", ae.Msg)
+	}
+}
+
+func TestWrapErrorFromBotgo(t *testing.T) {
+	err := errs.New(http.StatusTooManyRequests, `{"code":22009,"message":"rate limited"}`, "trace-1")
+	ae := wrapError(err, 5*time.Second, nil)
+	if ae.HTTPStatus != 429 || ae.RetryAfter != 5*time.Second {
+		t.Fatalf("status=%d retry_after=%v", ae.HTTPStatus, ae.RetryAfter)
+	}
+	if adapter.ErrorCode(ae) != "rate_limited" {
+		t.Fatalf("code = %s", adapter.ErrorCode(ae))
+	}
+
+	// 凭据错误：token source 返回 "code.msg"
+	ae = wrapError(errors.New("100007.appid invalid"), 0, nil)
+	if !errors.Is(ae, adapter.ErrConfig) || ae.Code != "100007" {
+		t.Fatalf("want config/100007, got %v/%q", ae.Kind, ae.Code)
+	}
+	if adapter.ErrorCode(ae) != "config_error" {
+		t.Fatalf("code = %s", adapter.ErrorCode(ae))
+	}
+
+	// 网络/超时
+	ae = wrapError(errors.New("dial tcp: i/o timeout"), 0, nil)
+	if !errors.Is(ae, adapter.ErrRetryable) {
+		t.Fatalf("want retryable, got %v", ae.Kind)
+	}
+	ae = wrapError(context.DeadlineExceeded, 0, context.DeadlineExceeded)
+	if !errors.Is(ae, adapter.ErrRetryable) || !strings.Contains(ae.Msg, "超时") {
+		t.Fatalf("want timeout retryable, got %v/%q", ae.Kind, ae.Msg)
+	}
+}
+
+// TestRetryAfterFilter 校验全局响应过滤器能把 Retry-After 头写回调用方 ctx。
+func TestRetryAfterFilter(t *testing.T) {
+	ra := &retryAfter{}
+	ctx := context.WithValue(context.Background(), retryAfterKey{}, ra)
+
+	resp := &http.Response{Header: http.Header{}}
+	resp.Header.Set("Retry-After", "7")
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.sgroup.qq.com/x", nil)
+	if err := openapi.DoRespFilterChains(req, resp); err != nil {
+		t.Fatal(err)
+	}
+	if ra.d != 7*time.Second {
+		t.Fatalf("retry_after = %v", ra.d)
+	}
+
+	// 没有 ctx 值 / 没有头时不应 panic
+	resp2 := &http.Response{Header: http.Header{}}
+	req2, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, "https://api.sgroup.qq.com/x", nil)
+	if err := openapi.DoRespFilterChains(req2, resp2); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestAPIEntryReuse 校验按 app_id 复用 tokenSource/OpenAPI，secret 轮换时重建。
+func TestAPIEntryReuse(t *testing.T) {
+	q := New()
+	first := q.api("1000", "s1")
+	if again := q.api("1000", "s1"); again != first {
+		t.Fatal("同 app_id + 同 secret 应复用同一实例")
+	}
+	rotated := q.api("1000", "s2")
+	if rotated == first {
+		t.Fatal("secret 变更后应重建实例")
+	}
+	if again := q.api("1000", "s2"); again != rotated {
+		t.Fatal("轮换后应复用新实例")
+	}
+	if len(q.apis) != 1 {
+		t.Fatalf("同一 app_id 只应保留 1 条 entry，实际 %d", len(q.apis))
+	}
+	if other := q.api("2000", "s1"); other == rotated {
+		t.Fatal("不同 app_id 应各自独立")
+	}
+	if len(q.apis) != 2 {
+		t.Fatalf("entries = %d", len(q.apis))
+	}
+}
+
+// TestAPIConcurrent 校验并发取用时只创建一个实例。
+func TestAPIConcurrent(t *testing.T) {
+	q := New()
+	const n = 32
+	got := make([]openapi.OpenAPI, n)
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			got[i] = q.api("1000", "s1")
+		}(i)
+	}
+	wg.Wait()
+	for i := 1; i < n; i++ {
+		if got[i] != got[0] {
+			t.Fatalf("并发下第 %d 个实例与首个不同", i)
+		}
+	}
+	if len(q.apis) != 1 {
+		t.Fatalf("entries = %d", len(q.apis))
 	}
 }

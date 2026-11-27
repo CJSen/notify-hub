@@ -1,60 +1,65 @@
 package qq
 
 import (
-	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/tencent-connect/botgo"
+	"github.com/tencent-connect/botgo/dto"
+	"github.com/tencent-connect/botgo/errs"
+	"github.com/tencent-connect/botgo/openapi"
+	"github.com/tencent-connect/botgo/token"
+	"golang.org/x/oauth2"
+
 	"notifyhub/internal/adapter"
 )
 
 const (
-	defaultTokenURL = "https://bots.qq.com/app/getAppAccessToken"
-	defaultAPIBase  = "https://api.sgroup.qq.com"
-
 	maxChars = 1000 // 官方未公开明确上限，按客户端展示效果取值（PRD 8.1）
 	ratePM   = 16.0 // 平台 20 条/分/目标 × 0.8
-	earlyTTL = 60 * time.Second
+	// apiTimeout 是单次 HTTP 调用上限；通道级超时由 ctx 控制，取两者的最小值。
+	apiTimeout = 15 * time.Second
 )
 
 // QQ 实现 QQ 官方机器人（群 / 单聊）主动消息投递。
+// access_token 由 botgo 的 token source 托管（内部 singleflight + 提前刷新），
+// 这里按 app_id 复用 tokenSource 与 OpenAPI 实例，避免每条消息重取 token、重建连接池。
 type QQ struct {
-	client   *http.Client
-	tokenURL string
-	apiBase  string
-
-	mu      sync.Mutex
-	entries map[string]*tokenEntry // 按 app_id 分键，进程内共享（PRD 8.1 共享约束）
+	mu   sync.Mutex
+	apis map[string]*apiEntry
 }
 
-type tokenEntry struct {
-	mu    sync.Mutex
-	token string
-	exp   time.Time
+// apiEntry 一个 app_id 对应一套 tokenSource + OpenAPI；secret 轮换时整条重建。
+type apiEntry struct {
+	secretHash [32]byte
+	ts         oauth2.TokenSource
+	api        openapi.OpenAPI
 }
 
-type Option func(*QQ)
+// New 创建适配器。botgo 的 HTTP 客户端由 SDK 自持，不接受外部注入。
+func New() *QQ { return &QQ{apis: map[string]*apiEntry{}} }
 
-func WithTokenURL(u string) Option { return func(q *QQ) { q.tokenURL = u } }
-func WithAPIBase(u string) Option  { return func(q *QQ) { q.apiBase = strings.TrimRight(u, "/") } }
+// api 取（必要时创建）该 app_id 的 OpenAPI 实例：secret 不变则复用，变了重建并覆盖。
+func (q *QQ) api(appID, secret string) openapi.OpenAPI {
+	hash := sha256.Sum256([]byte(secret))
 
-func New(client *http.Client, opts ...Option) *QQ {
-	if client == nil {
-		client = &http.Client{Timeout: 10 * time.Second}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if e, ok := q.apis[appID]; ok && e.secretHash == hash {
+		return e.api
 	}
-	q := &QQ{client: client, tokenURL: defaultTokenURL, apiBase: defaultAPIBase, entries: map[string]*tokenEntry{}}
-	for _, o := range opts {
-		o(q)
-	}
-	return q
+	ts := token.NewQQBotTokenSource(&token.QQBotCredentials{AppID: appID, AppSecret: secret})
+	api := botgo.NewOpenAPI(appID, ts).WithTimeout(apiTimeout)
+	q.apis[appID] = &apiEntry{secretHash: hash, ts: ts, api: api}
+	return api
 }
 
 func (q *QQ) Type() string       { return "qq_bot" }
@@ -81,44 +86,62 @@ func (q *QQ) Validate(cfg map[string]string) error {
 }
 
 func (q *QQ) Send(ctx context.Context, cfg map[string]string, msg adapter.Message) (adapter.Result, error) {
-	text, truncated := adapter.Truncate(adapter.BuildText(msg), maxChars, msg.Link != "")
-	token, err := q.accessToken(ctx, cfg["app_id"], cfg["app_secret"])
-	if err != nil {
-		return adapter.Result{Truncated: truncated}, err
-	}
+	text, truncated := render(msg)
+	res := adapter.Result{Truncated: truncated}
 
-	targetID := url.PathEscape(strings.TrimSpace(cfg["target_id"]))
-	endpoint := q.apiBase + "/v2/users/" + targetID + "/messages"
+	appID := strings.TrimSpace(cfg["app_id"])
+	targetID := strings.TrimSpace(cfg["target_id"])
+
+	api := q.api(appID, cfg["app_secret"])
+
+	// botgo 只在 error 里透出状态码 + body，Retry-After 头需要靠响应过滤器捞回来。
+	ra := &retryAfter{}
+	callCtx := context.WithValue(ctx, retryAfterKey{}, ra)
+
+	body := &dto.MessageToCreate{Content: text, MsgType: dto.TextMsg}
+	var sent *dto.Message
+	var err error
 	if strings.TrimSpace(cfg["target_type"]) == "group" {
-		endpoint = q.apiBase + "/v2/groups/" + targetID + "/messages"
+		sent, err = api.PostGroupMessage(callCtx, targetID, body)
+	} else {
+		sent, err = api.PostC2CMessage(callCtx, targetID, body)
 	}
-
-	body, _ := json.Marshal(map[string]any{"content": text, "msg_type": 0})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return adapter.Result{Truncated: truncated}, adapter.NewError(adapter.ErrInvalid, 0, "", err.Error())
+		return res, wrapError(err, ra.duration(), ctx.Err())
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "QQBot "+token)
+	if sent != nil {
+		res.PlatformMsgID = sent.ID
+	}
+	return res, nil
+}
 
-	resp, err := q.client.Do(req)
-	if err != nil {
-		if ctx.Err() != nil {
-			return adapter.Result{Truncated: truncated}, adapter.NewError(adapter.ErrRetryable, 0, "", "请求超时: "+ctx.Err().Error())
+// render 组装并截断文本（纯函数，便于单测）。
+func render(msg adapter.Message) (string, bool) {
+	return adapter.Truncate(adapter.BuildText(msg), maxChars, msg.Link != "")
+}
+
+// wrapError 把 botgo 的 error 归一成 adapter.Error：*errs.Err 携带 HTTP 状态码与原始 body。
+func wrapError(err error, headerRetryAfter time.Duration, ctxErr error) *adapter.Error {
+	var be *errs.Err
+	if errors.As(err, &be) {
+		ae := parseAPIError(be.Code(), []byte(be.Text()))
+		if ae.RetryAfter == 0 && headerRetryAfter > 0 {
+			ae.RetryAfter = headerRetryAfter
 		}
-		return adapter.Result{Truncated: truncated}, adapter.NewError(adapter.ErrRetryable, 0, "", err.Error())
+		return ae
 	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
+	if ctxErr != nil {
+		return adapter.NewError(adapter.ErrRetryable, 0, "", "请求超时: "+ctxErr.Error())
+	}
+	// token source 在凭据错误时返回 "<code>.<message>" 形式的业务错误（见 botgo token 实现）。
+	if code, ok := tokenErrCode(err.Error()); ok {
+		return adapter.NewError(adapter.ErrConfig, 0, code, err.Error())
+	}
+	return adapter.NewError(adapter.ErrRetryable, 0, "", err.Error())
+}
 
-	var ok struct {
-		ID string `json:"id"`
-	}
-	if resp.StatusCode/100 == 2 {
-		_ = json.Unmarshal(raw, &ok)
-		return adapter.Result{PlatformMsgID: ok.ID, Truncated: truncated}, nil
-	}
-
+// parseAPIError 解析平台错误体（{code,message,err_code,trace_id,retry_after}）。
+func parseAPIError(status int, raw []byte) *adapter.Error {
 	var e struct {
 		Code       json.RawMessage `json:"code"`
 		Message    string          `json:"message"`
@@ -127,21 +150,17 @@ func (q *QQ) Send(ctx context.Context, cfg map[string]string, msg adapter.Messag
 		RetryAfter json.RawMessage `json:"retry_after"`
 	}
 	_ = json.Unmarshal(raw, &e)
-	codeStr := strings.Trim(string(e.Code), `"`)
-	msgText := e.Message
-	if msgText == "" {
-		msgText = strings.TrimSpace(string(raw))
-	}
 
-	ae := adapter.NewError(classify(resp.StatusCode), resp.StatusCode, codeStr, msgText)
+	codeStr := strings.Trim(strings.TrimSpace(string(e.Code)), `"`)
+	msg := e.Message
+	if msg == "" {
+		msg = strings.TrimSpace(string(raw))
+	}
+	ae := adapter.NewError(classify(status), status, codeStr, msg)
 	if d := parseSeconds(e.RetryAfter); d > 0 {
 		ae.RetryAfter = d
-	} else if h := resp.Header.Get("Retry-After"); h != "" {
-		if n, err := strconv.Atoi(strings.TrimSpace(h)); err == nil && n > 0 {
-			ae.RetryAfter = time.Duration(n) * time.Second
-		}
 	}
-	return adapter.Result{Truncated: truncated}, ae
+	return ae
 }
 
 func classify(status int) error {
@@ -159,71 +178,50 @@ func classify(status int) error {
 	}
 }
 
-// accessToken 单飞刷新 + 提前 60s 过期，避免同 app_id 下多通道互相顶掉（PRD 8.1）。
-func (q *QQ) accessToken(ctx context.Context, appID, secret string) (string, error) {
-	appID = strings.TrimSpace(appID)
-	entry := q.entry(appID)
-
-	entry.mu.Lock()
-	defer entry.mu.Unlock()
-	if entry.token != "" && time.Now().Before(entry.exp) {
-		return entry.token, nil
+// tokenErrCode 识别 botgo token source 的业务错误（"100007.appid invalid"）。
+func tokenErrCode(s string) (string, bool) {
+	code, _, ok := strings.Cut(strings.TrimSpace(s), ".")
+	if !ok || len(code) != 6 {
+		return "", false
 	}
-
-	payload, _ := json.Marshal(map[string]string{"appId": appID, "clientSecret": secret})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, q.tokenURL, bytes.NewReader(payload))
-	if err != nil {
-		return "", adapter.NewError(adapter.ErrConfig, 0, "", err.Error())
+	if _, err := strconv.Atoi(code); err != nil {
+		return "", false
 	}
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := q.client.Do(req)
-	if err != nil {
-		return "", adapter.NewError(adapter.ErrRetryable, 0, "", "获取 access_token 失败: "+err.Error())
-	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
-	if resp.StatusCode/100 != 2 {
-		return "", adapter.NewError(adapter.ErrConfig, resp.StatusCode, "", "获取 access_token 失败: "+strings.TrimSpace(string(raw)))
-	}
-
-	var out struct {
-		AccessToken string          `json:"access_token"`
-		ExpiresIn   json.RawMessage `json:"expires_in"`
-	}
-	if err := json.Unmarshal(raw, &out); err != nil || out.AccessToken == "" {
-		return "", adapter.NewError(adapter.ErrConfig, resp.StatusCode, "", "access_token 响应无法解析")
-	}
-	ttl := parseSeconds(out.ExpiresIn)
-	if ttl <= 0 {
-		ttl = 7200 * time.Second
-	}
-	if ttl > earlyTTL {
-		ttl -= earlyTTL
-	}
-	entry.token = out.AccessToken
-	entry.exp = time.Now().Add(ttl)
-	return entry.token, nil
+	return code, true
 }
 
-func (q *QQ) entry(appID string) *tokenEntry {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	e, ok := q.entries[appID]
-	if !ok {
-		e = &tokenEntry{}
-		q.entries[appID] = e
+// --- Retry-After 透传 ---
+
+type retryAfterKey struct{}
+
+type retryAfter struct{ d time.Duration }
+
+func (r *retryAfter) duration() time.Duration {
+	if r == nil {
+		return 0
 	}
-	return e
+	return r.d
 }
 
-// invalidate 供测试使用：模拟 token 过期/被顶掉。
-func (q *QQ) invalidate(appID string) {
-	e := q.entry(appID)
-	e.mu.Lock()
-	e.token = ""
-	e.exp = time.Time{}
-	e.mu.Unlock()
+func init() {
+	// 全局响应过滤器：把 Retry-After 头塞回本次请求的 ctx，供 wrapError 使用。
+	openapi.RegisterRespFilter("notifyhub_qq_retry_after", func(req *http.Request, resp *http.Response) error {
+		if req == nil || resp == nil {
+			return nil
+		}
+		h := strings.TrimSpace(resp.Header.Get("Retry-After"))
+		if h == "" {
+			return nil
+		}
+		n, err := strconv.Atoi(h)
+		if err != nil || n <= 0 {
+			return nil
+		}
+		if v, ok := req.Context().Value(retryAfterKey{}).(*retryAfter); ok && v != nil {
+			v.d = time.Duration(n) * time.Second
+		}
+		return nil
+	})
 }
 
 func parseSeconds(raw json.RawMessage) time.Duration {
