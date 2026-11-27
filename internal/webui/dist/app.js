@@ -665,7 +665,7 @@ function updateCurl() {
   $('#ch-curl').innerHTML = `<span class="k">curl</span> -X POST ${esc(host)}/api/v1/notify \\
   -H <span class="s">"Authorization: Bearer $NH_TOKEN"</span> \\
   -H <span class="s">"Content-Type: application/json"</span> \\
-  -d <span class="s">'{"target":"<b class="t">${esc(name)}</b>","title":"连通性测试","content":"来自 notify-hub 的测试消息"}'</span>`;
+  -d <span class="s">'{"target":"<b class="t">${esc(name)}</b>","title":"连通性测试","content":"来自 notify-hub 的测试消息 · 通道「${esc(name)}」"}'</span>`;
 }
 
 function channelPayload() {

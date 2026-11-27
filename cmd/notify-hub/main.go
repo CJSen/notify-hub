@@ -240,8 +240,8 @@ func runServe(args []string) {
 
 	logger := logx.New("info")
 	probeRunner := probe.New(a.eng, a.st, logger)
-	discMgr := qqdisc.New()
-	bindMgr := qqbind.New(a.http)
+	discMgr := qq.NewDiscoverer()
+	bindMgr := qq.NewBinder(a.http)
 	adminSrv := admin.New(a.st, a.eng, a.kr, logger, probeRunner, discMgr, bindMgr,
 		cfg.DataDir, api.Version, cfg.TrustProxy)
 
@@ -491,12 +491,18 @@ func cmdChannel(args []string) {
 
 	case "test":
 		fs := flag.NewFlagSet("channel test", flag.ExitOnError)
-		content := fs.String("content", "notify-hub 通道连通性测试", "测试内容")
+		content := fs.String("content", "", "测试内容（留空则自动带通道名与时间）")
 		fs.Parse(args[1:])
 		if fs.NArg() < 1 {
 			fatal("用法: channel test NAME [-content TEXT]", nil)
 		}
-		doSend(a, fs.Arg(0), "通道测试", *content, "", "low")
+		name := fs.Arg(0)
+		text := strings.TrimSpace(*content)
+		if text == "" {
+			// 与 WebUI 测试按钮同一格式：群里同时挂多台机器人时，靠内容就能认出是哪条通道。
+			text = fmt.Sprintf("notify-hub 测试消息 · 通道「%s」 · %s", name, time.Now().Format("2006-01-02 15:04:05"))
+		}
+		doSend(a, name, "", text, "", "low")
 
 	default:
 		fmt.Println("未知子命令:", args[0])

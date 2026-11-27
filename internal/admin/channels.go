@@ -342,7 +342,8 @@ func (s *Server) handleChannelTest(w http.ResponseWriter, r *http.Request, _ sto
 		s.fail(w, 404, "通道不存在")
 		return
 	}
-	content := fmt.Sprintf("notify-hub 测试消息 · %s", time.Now().Format("2006-01-02 15:04:05"))
+	// 测试消息必须自报通道名：同一个人可能在多个群里都挂了机器人，只靠内容认不出是哪条通道发来的。
+	content := fmt.Sprintf("notify-hub 测试消息 · 通道「%s」 · %s", c.Name, time.Now().Format("2006-01-02 15:04:05"))
 	out := s.eng.Notify(ctx, engineRequest(c.Name, content, model.KindManualRetry, s.clientIP(r), r.UserAgent()))
 	if out.RequestID != "" {
 		_ = s.eng.Reload(ctx)
