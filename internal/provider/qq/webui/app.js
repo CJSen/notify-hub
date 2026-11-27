@@ -253,6 +253,7 @@ function openForm(id) {
     return `<button type="button" class="chip ${on ? 'on' : ''}" data-gid="${esc(g.id)}">${esc(g.name)}<span class="n">${g.total}</span></button>`;
   }).join('') : '<span class="hint">还没有分组</span>';
   $$('#pf-groups .chip').forEach((b) => b.addEventListener('click', () => b.classList.toggle('on')));
+  updateCurl();
   openDrawer('dw-channel');
 }
 
@@ -576,6 +577,35 @@ async function pollQR() {
   $('#qq-qr-state').textContent = '等待手机端确认…';
 }
 
+
+/* 调用示例：跟随通道名称实时更新，内容与文档里的 curl 保持一致 */
+function updateCurl() {
+  const el = $('#pf-curl');
+  if (!el) return;
+  const name = $('#pf-name').value.trim() || 'qq-main';
+  el.innerHTML = `<span class="k">curl</span> -X POST ${esc(location.origin)}/api/v1/notify \
+  -H <span class="s">"Authorization: Bearer $NH_TOKEN"</span> \
+  -H <span class="s">"Content-Type: application/json"</span> \
+  -d <span class="s">'{"target":"<b class="t">${esc(name)}</b>","title":"连通性测试","content":"来自 notify-hub 的测试消息 · 通道「${esc(name)}」"}'</span>`;
+}
+
+function copyCurl() {
+  const el = $('#pf-curl');
+  if (!el) return;
+  const text = el.innerText;
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(() => toast('已复制')).catch(() => fallbackCopy(text));
+  } else fallbackCopy(text);
+}
+
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); toast('已复制'); } catch (_) { toast('复制失败，请手动选择', 'err'); }
+  ta.remove();
+}
+
 /* ---------------- 通用交互 ---------------- */
 
 function confirmDialog(title, desc, onOk, okLabel = '确认') {
@@ -602,6 +632,8 @@ document.addEventListener('keydown', (e) => {
 $('#plg-add').addEventListener('click', () => openForm(null));
 $('#plg-refresh').addEventListener('click', async () => { await loadAll(); toast('已刷新'); });
 $('#pf-qr-create').addEventListener('click', startQR);
+$('#pf-name').addEventListener('input', updateCurl);
+$('#pf-curl-copy').addEventListener('click', copyCurl);
 $('#pf-save').addEventListener('click', () => save(false));
 $('#pf-test').addEventListener('click', () => save(true));
 $('#pf-secret-eye').addEventListener('click', () => setSecretVisible($('#pf-secret').type === 'password'));

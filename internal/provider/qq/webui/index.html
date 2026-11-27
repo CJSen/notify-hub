@@ -135,6 +135,15 @@
         </div>
       </div>
 
+      <div class="f" style="padding-top:16px;border-top:1px solid var(--line-2)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <span class="f-label">调用示例</span>
+          <button class="btn btn-quiet btn-sm" id="pf-curl-copy" type="button"><svg><use href="/assets/icons.svg#i-copy"/></svg>复制 curl</button>
+        </div>
+        <div class="code" id="pf-curl" style="font-size:10.5px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere"></div>
+        <span class="hint">把 <span class="mono" style="font-size:10.5px">$NH_TOKEN</span> 换成 Token 页的值；返回 <span class="mono" style="font-size:10.5px">errcode=0</span> 即送达成功。同一机器人挂在多个群里时，靠 <span class="mono" style="font-size:10.5px">target</span> 区分通道。</span>
+      </div>
+
       <label class="check" style="margin-top:2px">
         <input type="checkbox" id="pf-enabled" checked>
         <span>启用该通道<p class="hint" style="margin-top:1px">关闭后仍保留配置，调用时记 <span class="mono" style="font-size:11px">skipped</span>，不计为失败。</p></span>
