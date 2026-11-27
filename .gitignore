@@ -1,6 +1,7 @@
 /notify-hub
 data/
 /bin/
+/dist/
 *.db
 *.db-wal
 *.db-shm
