@@ -1,4 +1,4 @@
-package qqdisc
+package qq
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 var upgrader = websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
 
 // fakeGateway 起一个本地 WS 服务替代 botgo 的网关地址。
-func fakeGateway(t *testing.T, handle func(conn *websocket.Conn)) (*Manager, *int) {
+func fakeGateway(t *testing.T, handle func(conn *websocket.Conn)) (*Discoverer, *int) {
 	t.Helper()
 	var conns int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -30,7 +30,7 @@ func fakeGateway(t *testing.T, handle func(conn *websocket.Conn)) (*Manager, *in
 	}))
 	t.Cleanup(srv.Close)
 
-	m := New()
+	m := NewDiscoverer()
 	m.gateway = func(context.Context, string, string) (string, string, error) {
 		return "ws" + strings.TrimPrefix(srv.URL, "http"), "tok-1", nil
 	}
@@ -63,7 +63,7 @@ func readIdentify(t *testing.T, conn *websocket.Conn) map[string]any {
 	return p.D
 }
 
-func waitStatus(t *testing.T, m *Manager, id string, want ...string) (status, openid, typ string) {
+func waitStatus(t *testing.T, m *Discoverer, id string, want ...string) (status, openid, typ string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -261,7 +261,7 @@ func TestSilentGatewayNoPanic(t *testing.T) {
 }
 
 func TestStartValidation(t *testing.T) {
-	m := New()
+	m := NewDiscoverer()
 	if _, err := m.Start(context.Background(), "", "s", "group", ""); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("缺 app_id 应报 ErrInvalid, got %v", err)
 	}

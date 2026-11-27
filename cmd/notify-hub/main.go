@@ -25,7 +25,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"notifyhub/internal/adapter"
-	"notifyhub/internal/adapter/qq"
 	"notifyhub/internal/admin"
 	"notifyhub/internal/api"
 	"notifyhub/internal/config"
@@ -33,16 +32,14 @@ import (
 	"notifyhub/internal/logx"
 	"notifyhub/internal/model"
 	"notifyhub/internal/probe"
-	"notifyhub/internal/qbot"
-	"notifyhub/internal/qqbind"
-	"notifyhub/internal/qqdisc"
+	"notifyhub/internal/provider/qq"
 	"notifyhub/internal/secret"
 	"notifyhub/internal/store"
 	"notifyhub/internal/webui"
 )
 
 func main() {
-	qbot.Quiet() // botgo 默认会把每次 HTTP 请求/响应体打到 stdout，先降噪
+	qq.Quiet() // botgo 默认会把每次 HTTP 请求/响应体打到 stdout，先降噪
 	args := os.Args[1:]
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		runServe(args)

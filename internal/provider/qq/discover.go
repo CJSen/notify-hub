@@ -1,6 +1,7 @@
-// Package qqdisc 通过一条临时 WebSocket 连接捕获 QQ 官方机器人的 openid：
+// 通过一条临时 WebSocket 连接捕获 QQ 官方机器人的 openid：
 // 引导用户私聊机器人 / 在群里 @机器人 发一条消息，从上报事件里取出 openid 后立即断开。
-package qqdisc
+
+package qq
 
 import (
 	"context"
@@ -56,8 +57,8 @@ var (
 	ErrInvalid = errors.New("discover_invalid")
 )
 
-// Manager 管理发现会话；同一 appID 同时只允许一个会话。
-type Manager struct {
+// Discoverer 管理发现会话；同一 appID 同时只允许一个会话。
+type Discoverer struct {
 	mu      sync.Mutex
 	timeout time.Duration
 
@@ -68,8 +69,8 @@ type Manager struct {
 	gateway func(ctx context.Context, appID, secret string) (wsURL, accessToken string, err error)
 }
 
-func New() *Manager {
-	return &Manager{
+func NewDiscoverer() *Discoverer {
+	return &Discoverer{
 		timeout:  DefaultTimeout,
 		sessions: map[string]*session{},
 		byApp:    map[string]string{},
@@ -78,7 +79,7 @@ func New() *Manager {
 }
 
 // SetTimeout 调整会话存活上限（主要给测试用）。
-func (m *Manager) SetTimeout(d time.Duration) {
+func (m *Discoverer) SetTimeout(d time.Duration) {
 	if d > 0 {
 		m.mu.Lock()
 		m.timeout = d
@@ -121,8 +122,8 @@ func botgoGateway(ctx context.Context, appID, secret string) (string, string, er
 }
 
 // Start 开启一次发现会话。
-// ctx 只用于入参校验：会话本身绑定 Manager 的超时，不受 HTTP 请求生命周期影响。
-func (m *Manager) Start(ctx context.Context, appID, secret, targetType, channelID string) (string, error) {
+// ctx 只用于入参校验：会话本身绑定 Discoverer 的超时，不受 HTTP 请求生命周期影响。
+func (m *Discoverer) Start(ctx context.Context, appID, secret, targetType, channelID string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -162,7 +163,7 @@ func (m *Manager) Start(ctx context.Context, appID, secret, targetType, channelI
 }
 
 // Get 查询会话状态；终态 error 时通过 err 返回原因。
-func (m *Manager) Get(id string) (status, openid, targetType string, err error) {
+func (m *Discoverer) Get(id string) (status, openid, targetType string, err error) {
 	m.mu.Lock()
 	s := m.sessions[strings.TrimSpace(id)]
 	m.mu.Unlock()
@@ -178,7 +179,7 @@ func (m *Manager) Get(id string) (status, openid, targetType string, err error) 
 }
 
 // Cancel 取消会话并等待协程退出（连接一定会关闭）。
-func (m *Manager) Cancel(id string) error {
+func (m *Discoverer) Cancel(id string) error {
 	m.mu.Lock()
 	s := m.sessions[strings.TrimSpace(id)]
 	m.mu.Unlock()
@@ -194,7 +195,7 @@ func (m *Manager) Cancel(id string) error {
 	return nil
 }
 
-func (m *Manager) run(ctx context.Context, s *session, appID, secret string) {
+func (m *Discoverer) run(ctx context.Context, s *session, appID, secret string) {
 	defer close(s.done)
 	defer s.cancel()
 	defer m.release(s)
@@ -312,7 +313,7 @@ loop:
 }
 
 // release 释放 appID 占用，并在保留期后回收会话。
-func (m *Manager) release(s *session) {
+func (m *Discoverer) release(s *session) {
 	m.mu.Lock()
 	if m.byApp[s.appID] == s.id {
 		delete(m.byApp, s.appID)

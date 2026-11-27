@@ -1,5 +1,6 @@
-// Package qbot 收拢 QQ 官方 SDK（botgo）的进程级公共设置。
-package qbot
+// botgo 的进程级公共设置。
+
+package qq
 
 import (
 	"fmt"

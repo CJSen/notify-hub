@@ -21,8 +21,7 @@ import (
 	"notifyhub/internal/engine"
 	"notifyhub/internal/model"
 	"notifyhub/internal/probe"
-	"notifyhub/internal/qqbind"
-	"notifyhub/internal/qqdisc"
+	"notifyhub/internal/provider/qq"
 	"notifyhub/internal/secret"
 	"notifyhub/internal/store"
 )
@@ -43,8 +42,8 @@ type Server struct {
 	kr       *secret.Keyring
 	log      *slog.Logger
 	probe    *probe.Runner
-	disc     *qqdisc.Manager
-	bind     *qqbind.Manager
+	disc     *qq.Discoverer
+	bind     *qq.Binder
 	dataDir  string
 	version  string
 	started  time.Time
@@ -61,12 +60,12 @@ type loginEntry struct {
 }
 
 func New(st *store.Store, eng *engine.Engine, kr *secret.Keyring, log *slog.Logger, pr *probe.Runner,
-	disc *qqdisc.Manager, bind *qqbind.Manager, dataDir, version string, trustForward bool) *Server {
+	disc *qq.Discoverer, bind *qq.Binder, dataDir, version string, trustForward bool) *Server {
 	if disc == nil {
-		disc = qqdisc.New()
+		disc = qq.NewDiscoverer()
 	}
 	if bind == nil {
-		bind = qqbind.New(nil)
+		bind = qq.NewBinder(nil)
 	}
 	return &Server{
 		st: st, eng: eng, kr: kr, log: log, probe: pr, disc: disc, bind: bind,

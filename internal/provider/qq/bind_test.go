@@ -1,4 +1,4 @@
-package qqbind
+package qq
 
 import (
 	"context"
@@ -87,7 +87,7 @@ func TestStartAndPollCompleted(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("NH_QQ_BIND_HOST", srv.URL)
 
-	m := New(srv.Client())
+	m := NewBinder(srv.Client())
 	ctx := context.Background()
 	taskID, qrURL, png, interval, err := m.Start(ctx)
 	if err != nil {
@@ -139,7 +139,7 @@ func TestPollExpired(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("NH_QQ_BIND_HOST", srv.URL)
 
-	m := New(srv.Client())
+	m := NewBinder(srv.Client())
 	ctx := context.Background()
 	taskID, _, _, _, err := m.Start(ctx)
 	if err != nil {
@@ -164,7 +164,7 @@ func TestPollLocalTTL(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("NH_QQ_BIND_HOST", srv.URL)
 
-	m := New(srv.Client())
+	m := NewBinder(srv.Client())
 	ctx := context.Background()
 	taskID, _, _, _, err := m.Start(ctx)
 	if err != nil {
@@ -188,7 +188,7 @@ func TestRetcodeError(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("NH_QQ_BIND_HOST", srv.URL)
 
-	m := New(srv.Client())
+	m := NewBinder(srv.Client())
 	if _, _, _, _, err := m.Start(context.Background()); err == nil {
 		t.Fatal("retcode != 0 应报错")
 	} else if !strings.Contains(err.Error(), "10007") || !strings.Contains(err.Error(), "key invalid") {
@@ -210,7 +210,7 @@ func TestSecretNeverInErrors(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("NH_QQ_BIND_HOST", srv.URL)
 
-	m := New(srv.Client())
+	m := NewBinder(srv.Client())
 	ctx := context.Background()
 	taskID, _, _, _, err := m.Start(ctx)
 	if err != nil {
@@ -248,7 +248,7 @@ func TestDecryptSecretRoundTrip(t *testing.T) {
 
 func TestCancelAndUnknownTask(t *testing.T) {
 	t.Setenv("NH_QQ_BIND_HOST", "q.qq.com")
-	m := New(nil)
+	m := NewBinder(nil)
 	if _, _, _, _, err := m.Poll(context.Background(), "nope"); err == nil {
 		t.Fatal("未知 task 应报错")
 	}

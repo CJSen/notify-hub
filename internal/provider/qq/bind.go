@@ -1,6 +1,8 @@
-// Package qqbind 复刻 q.qq.com 的「扫码创建 / 绑定机器人」流程：
+// 扫码创建 / 绑定机器人：复刻 q.qq.com 的绑定流程。
 // 本地生成 bind_key，服务端只在内存里保存 task_id → bind_key，用于解密返回的 AppSecret。
-package qqbind
+// 上游 /lite/* 与 connect.html 都不是本产品契约（PRD BR-27-18），变更时只改本文件。
+
+package qq
 
 import (
 	"bytes"
@@ -45,8 +47,8 @@ var (
 	ErrBadCredential = errors.New("bind_failed")
 )
 
-// Manager 维护扫码绑定任务。
-type Manager struct {
+// Binder 维护扫码绑定任务。
+type Binder struct {
 	host string
 	hc   *http.Client
 
@@ -60,8 +62,8 @@ type task struct {
 	createdAt time.Time
 }
 
-// New 创建 Manager；host 可用 NH_QQ_BIND_HOST 覆盖（默认 q.qq.com，可带 scheme 便于联调）。
-func New(hc *http.Client) *Manager {
+// NewBinder 创建 Binder；host 可用 NH_QQ_BIND_HOST 覆盖（默认 q.qq.com，可带 scheme 便于联调）。
+func NewBinder(hc *http.Client) *Binder {
 	if hc == nil {
 		hc = &http.Client{Timeout: 10 * time.Second}
 	}
@@ -69,10 +71,10 @@ func New(hc *http.Client) *Manager {
 	if host == "" {
 		host = defaultHost
 	}
-	return &Manager{host: host, hc: hc, tasks: map[string]*task{}, now: time.Now}
+	return &Binder{host: host, hc: hc, tasks: map[string]*task{}, now: time.Now}
 }
 
-func (m *Manager) baseURL() string {
+func (m *Binder) baseURL() string {
 	h := strings.TrimRight(m.host, "/")
 	if strings.HasPrefix(h, "http://") || strings.HasPrefix(h, "https://") {
 		return h
@@ -81,7 +83,7 @@ func (m *Manager) baseURL() string {
 }
 
 // Start 创建一个绑定任务，返回 task_id、二维码跳转链接、二维码 PNG 的 data URL 与建议轮询间隔（秒）。
-func (m *Manager) Start(ctx context.Context) (taskID, qrURL, qrPNGDataURL string, interval int, err error) {
+func (m *Binder) Start(ctx context.Context) (taskID, qrURL, qrPNGDataURL string, interval int, err error) {
 	m.prune()
 
 	key := make([]byte, 32)
@@ -119,7 +121,7 @@ func (m *Manager) Start(ctx context.Context) (taskID, qrURL, qrPNGDataURL string
 }
 
 // Poll 查询绑定结果：pending / completed（含 appID 与解密后的 secret）/ expired。
-func (m *Manager) Poll(ctx context.Context, taskID string) (status, appID, secret, msg string, err error) {
+func (m *Binder) Poll(ctx context.Context, taskID string) (status, appID, secret, msg string, err error) {
 	taskID = strings.TrimSpace(taskID)
 	if taskID == "" {
 		return "", "", "", "", ErrTaskNotFound
@@ -165,19 +167,19 @@ func (m *Manager) Poll(ctx context.Context, taskID string) (status, appID, secre
 }
 
 // Cancel 丢弃本地任务（前端关闭弹层时调用）。
-func (m *Manager) Cancel(taskID string) error {
+func (m *Binder) Cancel(taskID string) error {
 	m.drop(strings.TrimSpace(taskID))
 	return nil
 }
 
-func (m *Manager) drop(taskID string) {
+func (m *Binder) drop(taskID string) {
 	m.mu.Lock()
 	delete(m.tasks, taskID)
 	m.mu.Unlock()
 }
 
 // prune 清理过期任务，避免内存累积。
-func (m *Manager) prune() {
+func (m *Binder) prune() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := m.now()
@@ -205,7 +207,7 @@ type envelope struct {
 }
 
 // call 发一次 POST；返回 retcode/msg，仅传输或解析失败才返回 error。
-func (m *Manager) call(ctx context.Context, path string, body any, out any) (int, string, error) {
+func (m *Binder) call(ctx context.Context, path string, body any, out any) (int, string, error) {
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return 0, "", err
@@ -282,11 +284,11 @@ func wrapRetcode(prefix string, code int, msg string) error {
 		b.WriteString("：")
 		b.WriteString(msg)
 	}
-	return &Error{msg: b.String()}
+	return &BindError{msg: b.String()}
 }
 
-// Error 携带可直接展示给管理员的错误文案。
-type Error struct{ msg string }
+// BindError 携带可直接展示给管理员的错误文案。
+type BindError struct{ msg string }
 
-func (e *Error) Error() string { return e.msg }
-func (e *Error) Unwrap() error { return ErrBadCredential }
+func (e *BindError) Error() string { return e.msg }
+func (e *BindError) Unwrap() error { return ErrBadCredential }

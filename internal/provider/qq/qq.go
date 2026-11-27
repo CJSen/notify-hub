@@ -1,3 +1,10 @@
+// Package qq 提供 QQ 官方机器人的全部接入能力，是 notify-hub 的一个 provider：
+//   - 主动消息投递（qq.go，实现 adapter.Sender，注册为 qq_bot）
+//   - 扫码创建 / 绑定机器人（bind.go，调 q.qq.com 非公开接口）
+//   - 临时 WebSocket 抓取 openid（discover.go，供 WebUI 引导配置）
+//   - botgo 的进程级日志设置（sdklog.go）
+//
+// 本包只依赖 adapter 契约，不反向依赖 engine / admin。
 package qq
 
 import (

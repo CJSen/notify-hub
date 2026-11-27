@@ -5,8 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"notifyhub/internal/qqbind"
-	"notifyhub/internal/qqdisc"
+	"notifyhub/internal/provider/qq"
 	"notifyhub/internal/store"
 )
 
@@ -61,9 +60,9 @@ func (s *Server) handleQQDiscoverStart(w http.ResponseWriter, r *http.Request, _
 	id, err := s.disc.Start(ctx, appID, secret, targetType, channelID)
 	if err != nil {
 		switch {
-		case errors.Is(err, qqdisc.ErrBusy):
+		case errors.Is(err, qq.ErrBusy):
 			s.fail(w, 409, "该 AppID 已有进行中的获取任务（discover_busy），请稍候或先取消")
-		case errors.Is(err, qqdisc.ErrInvalid):
+		case errors.Is(err, qq.ErrInvalid):
 			s.fail(w, 400, "AppID / AppSecret / 目标类型不完整")
 		default:
 			s.log.Warn("启动 openid 获取任务失败", "err", err)
@@ -72,16 +71,16 @@ func (s *Server) handleQQDiscoverStart(w http.ResponseWriter, r *http.Request, _
 		return
 	}
 	s.audit(ctx, "webui", "qq.discover.start", "qq_discover", id, "", "", r)
-	s.ok(w, map[string]any{"id": id, "status": qqdisc.StatusRunning, "target_type": targetType})
+	s.ok(w, map[string]any{"id": id, "status": qq.StatusRunning, "target_type": targetType})
 }
 
 func (s *Server) handleQQDiscoverGet(w http.ResponseWriter, r *http.Request, _ store.Session) {
 	status, openid, targetType, err := s.disc.Get(r.PathValue("id"))
-	if errors.Is(err, qqdisc.ErrNotFound) {
+	if errors.Is(err, qq.ErrNotFound) {
 		s.fail(w, 404, "获取任务不存在或已结束，请重新发起")
 		return
 	}
-	if status == qqdisc.StatusError {
+	if status == qq.StatusError {
 		msg := "获取 openid 失败"
 		if err != nil {
 			msg = err.Error()
@@ -95,7 +94,7 @@ func (s *Server) handleQQDiscoverGet(w http.ResponseWriter, r *http.Request, _ s
 func (s *Server) handleQQDiscoverCancel(w http.ResponseWriter, r *http.Request, _ store.Session) {
 	id := r.PathValue("id")
 	if err := s.disc.Cancel(id); err != nil {
-		if errors.Is(err, qqdisc.ErrNotFound) {
+		if errors.Is(err, qq.ErrNotFound) {
 			s.fail(w, 404, "获取任务不存在或已结束")
 			return
 		}
@@ -123,7 +122,7 @@ func (s *Server) handleQQQRPoll(w http.ResponseWriter, r *http.Request, _ store.
 	taskID := strings.TrimSpace(r.URL.Query().Get("task_id"))
 	status, appID, secret, msg, err := s.bind.Poll(r.Context(), taskID)
 	if err != nil {
-		if errors.Is(err, qqbind.ErrTaskNotFound) {
+		if errors.Is(err, qq.ErrTaskNotFound) {
 			s.fail(w, 404, "绑定任务不存在或已过期，请重新获取二维码")
 			return
 		}
@@ -136,7 +135,7 @@ func (s *Server) handleQQQRPoll(w http.ResponseWriter, r *http.Request, _ store.
 	// 只有一条完成 Identify 的网关连接才会把它置为在线，否则一直停在"连接中"。
 	// 这里顺手用同一条连接继续等 openid（前端拿到 discover_id 后直接轮询即可）。
 	discoverID := ""
-	if status == qqbind.StatusCompleted {
+	if status == qq.StatusCompleted {
 		s.audit(r.Context(), "webui", "qq.qr.completed", "qq_bind", taskID, "", "", r)
 		targetType := strings.TrimSpace(r.URL.Query().Get("target_type"))
 		if targetType == "" {
@@ -144,7 +143,7 @@ func (s *Server) handleQQQRPoll(w http.ResponseWriter, r *http.Request, _ store.
 		}
 		if id, derr := s.disc.Start(r.Context(), appID, secret, targetType, ""); derr == nil {
 			discoverID = id
-		} else if !errors.Is(derr, qqdisc.ErrBusy) {
+		} else if !errors.Is(derr, qq.ErrBusy) {
 			// 连不上不影响凭据回填：用户仍可手动填 target_id。ErrBusy 说明已有连接在跑，
 			// 机器人本身已经在线，不需要额外处理。
 			s.log.Warn("扫码完成后建立临时连接失败", "err", derr)
