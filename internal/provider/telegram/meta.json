@@ -1,0 +1,9 @@
+{
+  "name": "telegram",
+  "display_name": "Telegram",
+  "short_name": "TG",
+  "description": "Telegram 机器人（Bot API）消息通知",
+  "version": "1.0.0",
+  "category": "im",
+  "generate": true
+}

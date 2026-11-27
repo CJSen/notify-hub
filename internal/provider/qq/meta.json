@@ -1,0 +1,9 @@
+{
+  "name": "qq",
+  "display_name": "QQ 机器人",
+  "short_name": "QQ",
+  "description": "QQ 官方机器人（群聊 / 单聊）主动消息通知",
+  "version": "1.0.0",
+  "category": "im",
+  "generate": true
+}

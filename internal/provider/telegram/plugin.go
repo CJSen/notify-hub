@@ -9,22 +9,22 @@ package telegram
 
 import (
 	"context"
+	_ "embed"
 	"io/fs"
 
 	"notifyhub/internal/adapter"
 	"notifyhub/internal/provider/contract"
 )
 
-const (
-	// Name 是插件标识，同时决定管理 API 与页面路径段。
-	Name = "telegram"
-	// Version 是插件版本。
-	Version = "1.0.0"
-)
+// metaJSON 是插件身份与展示信息的唯一来源，gen-providers 读同一个文件决定是否收录。
+//
+//go:embed meta.json
+var metaJSON []byte
 
 // Plugin 组装 Telegram 的发送能力与平台专属管理能力。
 type Plugin struct {
 	env    *contract.Env
+	meta   contract.Meta
 	sender *Sender
 }
 
@@ -33,21 +33,12 @@ func New(env *contract.Env) contract.Provider {
 	if env == nil {
 		env = &contract.Env{}
 	}
-	return &Plugin{env: env, sender: newSender(env)}
+	return &Plugin{env: env, meta: contract.MustParseMeta(metaJSON, "telegram/meta.json"), sender: newSender(env)}
 }
 
-func (p *Plugin) Name() string { return Name }
+func (p *Plugin) Name() string { return p.meta.Name }
 
-func (p *Plugin) Metadata() contract.Metadata {
-	return contract.Metadata{
-		Name:        Name,
-		DisplayName: "Telegram",
-		ShortName:   "TG",
-		Description: "Telegram 机器人（Bot API）消息通知",
-		Version:     Version,
-		Category:    "im",
-	}
-}
+func (p *Plugin) Metadata() contract.Metadata { return p.meta.ToMetadata() }
 
 func (p *Plugin) Init(context.Context) error { return nil }
 func (p *Plugin) Close() error               { return nil }

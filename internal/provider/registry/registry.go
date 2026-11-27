@@ -5,7 +5,6 @@ package registry
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"sort"
 	"sync"
 
@@ -30,8 +29,6 @@ var reserved = map[string]bool{
 	"assets":    true,
 }
 
-var namePattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
-
 // Registry 并发安全。
 type Registry struct {
 	mu sync.RWMutex
@@ -51,7 +48,7 @@ func (r *Registry) Register(p contract.Provider) error {
 	if name == "" {
 		return ErrEmptyName
 	}
-	if !namePattern.MatchString(name) {
+	if !contract.ValidPluginName(name) {
 		return fmt.Errorf("%w: %q", ErrInvalidName, name)
 	}
 	if reserved[name] {

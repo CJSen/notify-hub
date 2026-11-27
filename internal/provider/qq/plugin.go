@@ -10,22 +10,23 @@ package qq
 
 import (
 	"context"
+	_ "embed"
 	"io/fs"
 
 	"notifyhub/internal/adapter"
 	"notifyhub/internal/provider/contract"
 )
 
-const (
-	// Name 是插件标识，同时决定管理 API 与页面路径段。
-	Name = "qq"
-	// Version 是插件版本，仅用于展示。
-	Version = "1.0.0"
-)
+// metaJSON 是插件身份与展示信息的唯一来源：本包用它填 Name / Metadata，
+// gen-providers 读同一个文件决定是否收录，两者不可能不一致。
+//
+//go:embed meta.json
+var metaJSON []byte
 
 // Plugin 组装 QQ 的发送能力与平台专属管理能力。
 type Plugin struct {
 	env    *contract.Env
+	meta   contract.Meta
 	sender *QQ
 	disc   *Discoverer
 	bind   *Binder
@@ -38,24 +39,16 @@ func New(env *contract.Env) contract.Provider {
 	}
 	return &Plugin{
 		env:    env,
+		meta:   contract.MustParseMeta(metaJSON, "qq/meta.json"),
 		sender: NewSender(),
 		disc:   NewDiscoverer(),
 		bind:   NewBinder(env.HTTP),
 	}
 }
 
-func (p *Plugin) Name() string { return Name }
+func (p *Plugin) Name() string { return p.meta.Name }
 
-func (p *Plugin) Metadata() contract.Metadata {
-	return contract.Metadata{
-		Name:        Name,
-		DisplayName: "QQ 机器人",
-		ShortName:   "QQ",
-		Description: "QQ 官方机器人（群聊 / 单聊）主动消息通知",
-		Version:     Version,
-		Category:    "im",
-	}
-}
+func (p *Plugin) Metadata() contract.Metadata { return p.meta.ToMetadata() }
 
 // Init 关闭 botgo 自带控制台日志：SDK 会以 Info 打印完整请求/响应体（含消息正文与 openid）。
 func (p *Plugin) Init(_ context.Context) error {
