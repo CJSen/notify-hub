@@ -446,6 +446,18 @@ tr:hover .row-act .icon-btn,tr:focus-within .row-act .icon-btn{color:var(--ink-2
   border-color:var(--accent);box-shadow:0 0 0 3px rgba(43,70,224,.12);outline:none;
 }
 .input::placeholder,.textarea::placeholder{color:var(--ink-4)}
+/* 自动回填后短暂高亮，提示"这里刚被填上" */
+.input.flash{animation:inputFlash 1.2s ease-out}
+@keyframes inputFlash{
+  from{border-color:var(--accent);box-shadow:0 0 0 3px rgba(43,70,224,.18)}
+  to{border-color:var(--line);box-shadow:none}
+}
+/* 扫码创建完成后，把视线引到「目标类型 / 获取 openid」 */
+.guide-pulse{animation:guidePulse 1.5s ease-in-out 3}
+@keyframes guidePulse{
+  0%,100%{box-shadow:0 0 0 0 rgba(43,70,224,0)}
+  50%{box-shadow:0 0 0 4px rgba(43,70,224,.18)}
+}
 .textarea{resize:vertical;min-height:78px;line-height:1.6}
 .select{
   appearance:none;-webkit-appearance:none;
@@ -735,6 +747,24 @@ tr:hover .row-act .icon-btn,tr:focus-within .row-act .icon-btn{color:var(--ink-2
   border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--sh-2);
 }
 .st--plain + .save-bar{margin-top:0}
+
+/* ---------- QQ 助手弹层（扫码创建 / openid 获取）：复用 modal 排版，只是独立遮罩 ---------- */
+.qq-mask{
+  position:fixed;inset:0;z-index:115;background:rgba(20,22,26,.32);
+  backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);display:none;
+}
+.qq-mask.on{display:block}
+.qq-modal{
+  position:fixed;z-index:120;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:min(420px,94vw);max-height:88vh;overflow:auto;display:none;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-3);
+}
+.qq-modal.on{display:block}
+.qq-modal .qq-qr{
+  display:grid;place-items:center;padding:10px;background:#fff;
+  border:1px solid var(--line);border-radius:var(--r-sm);
+}
+.qq-modal .qq-qr img{width:200px;height:200px;display:block}
 
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:.01ms !important;transition-duration:.01ms !important}

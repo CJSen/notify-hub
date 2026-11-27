@@ -642,6 +642,9 @@ function openChannel(id) {
   $$('#ch-target-type button').forEach((b) => b.classList.toggle('on', b.dataset.tt === tt));
   $('#ch-target-label').textContent = tt === 'c2c' ? '用户 openid' : '群 openid';
   $('#ch-target-id').placeholder = tt === 'c2c' ? 'user_openid' : 'group_openid';
+  clearTargetGuide();
+  const ttHint = $('#ch-target-type-hint');
+  if (ttHint) ttHint.textContent = targetTypeHint(tt);
   $('#ch-timeout').value = c && c.timeout_ms ? c.timeout_ms / 1000 : 5;
   $('#ch-rate').value = c ? c.rate_per_min : 16;
   $('#ch-rate-hint').textContent = `平台上限 ${c ? c.rate_limit : 20} 条/分，只能调低。`;
@@ -709,6 +712,281 @@ async function saveChannel(testAfter) {
     refreshShellMeta();
   } catch (e) { toast(e.message, 'err'); }
   btn.disabled = false;
+}
+
+/* ---------------- QQ 助手：openid 获取 / 扫码创建机器人 ---------------- */
+
+// pendingId：扫码完成时后端顺手建的那条连接（用于让机器人上线）。
+// 用户选完类型点「获取」时优先复用它，避免撞上 discover_busy。
+const qqAux = {
+  discoverId: '', discoverTimer: null, qrTask: '', qrTimer: null, qrFails: 0,
+  qrTT: 'group', pendingId: '', pendingTT: '', pendingApp: '', afterBind: false,
+};
+
+function openQQModal(id) {
+  $('#qq-mask').classList.add('on');
+  const el = document.getElementById(id);
+  if (el) el.classList.add('on');
+}
+function closeQQModals() {
+  $$('.qq-modal.on').forEach((m) => m.classList.remove('on'));
+  $('#qq-mask').classList.remove('on');
+}
+function clearQQTimers() {
+  if (qqAux.discoverTimer) { clearInterval(qqAux.discoverTimer); qqAux.discoverTimer = null; }
+  if (qqAux.qrTimer) { clearInterval(qqAux.qrTimer); qqAux.qrTimer = null; }
+}
+// 关闭助手弹层；cancelRemote=true 时顺手让后端释放 WS 连接 / 绑定任务。
+function dismissQQAux(cancelRemote) {
+  clearQQTimers();
+  if (cancelRemote) {
+    if (qqAux.discoverId) api(`/qq/discover/${qqAux.discoverId}/cancel`, { method: 'POST' }).catch(() => {});
+    if (qqAux.pendingId) api(`/qq/discover/${qqAux.pendingId}/cancel`, { method: 'POST' }).catch(() => {});
+    if (qqAux.qrTask) api('/qq/qr/cancel', { method: 'POST', body: { task_id: qqAux.qrTask } }).catch(() => {});
+  }
+  qqAux.discoverId = ''; qqAux.pendingId = ''; qqAux.pendingTT = ''; qqAux.pendingApp = '';
+  qqAux.qrTask = ''; qqAux.qrFails = 0; qqAux.afterBind = false;
+  closeQQModals();
+}
+
+function targetTypeHint(tt) {
+  return tt === 'c2c'
+    ? '选择类型后点「获取 openid」，在手机 QQ 里私聊机器人发一句话即可自动填入。'
+    : '选择类型后点「获取 openid」，在群里 @机器人 发一句话即可自动填入。';
+}
+
+// 扫码创建成功：把注意力引到「目标类型 → 获取 openid」这一段。
+function guideToTargetFetch() {
+  const box = $('#ch-get-guide');
+  if (box) box.style.display = '';
+  ['#ch-target-type', '#ch-target-type-fetch'].forEach((sel) => {
+    const el = $(sel);
+    if (!el) return;
+    el.classList.remove('guide-pulse');
+    void el.offsetWidth; // 强制重排，保证动效可重复触发
+    el.classList.add('guide-pulse');
+  });
+  const seg = $('#ch-target-type');
+  if (seg && seg.scrollIntoView) seg.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const h = $('#ch-target-type-hint');
+  if (h) h.textContent = targetTypeHint(currentTargetType());
+}
+
+function clearTargetGuide() {
+  const box = $('#ch-get-guide');
+  if (box) box.style.display = 'none';
+  ['#ch-target-type', '#ch-target-type-fetch'].forEach((sel) => {
+    const el = $(sel);
+    if (el) el.classList.remove('guide-pulse');
+  });
+}
+
+// 取回扫码时遗留的连接：类型与 AppID 都一致、且仍在运行才复用。
+async function takePendingDiscover(tt, appId) {
+  const id = qqAux.pendingId, prevTT = qqAux.pendingTT, prevApp = qqAux.pendingApp;
+  qqAux.pendingId = ''; qqAux.pendingTT = ''; qqAux.pendingApp = '';
+  if (!id) return '';
+  if (prevTT !== tt || (prevApp && appId && prevApp !== appId)) {
+    // 类型 / AppID 变了：这条连接没用，取消后再新建（Cancel 返回时后端已释放连接）。
+    try { await api(`/qq/discover/${id}/cancel`, { method: 'POST' }); } catch (_) {}
+    return '';
+  }
+  try {
+    const r = await api(`/qq/discover/${id}`);
+    if (r.status === 'running') return id;
+  } catch (_) { /* 已结束或已过期，走新建 */ }
+  return '';
+}
+
+function currentTargetType() {
+  const on = $('#ch-target-type button.on');
+  return on ? on.dataset.tt : 'group';
+}
+
+// 渲染"等待消息"弹层。afterBind=true 表示刚扫码创建完机器人，
+// 此时机器人需要先被拉进群 / 打开对话，文案要交代清楚这一步。
+function showQQDiscoverStep(tt, afterBind) {
+  const isGroup = tt === 'group';
+  const prefix = afterBind ? '机器人已创建，AppID / AppSecret 已回填。' : '';
+  $('#qq-disc-t').textContent = isGroup ? '下一步：在群里 @机器人 发一句话' : '下一步：私聊机器人发一句话';
+  $('#qq-disc-sub').textContent = isGroup
+    ? `${prefix}请先把机器人拉进群，然后在群里 @机器人 发一句话。`
+    : `${prefix}请在手机 QQ 里打开与机器人的对话，随便发一句话。`;
+  $('#qq-disc-status').textContent = '正在让机器人上线…';
+  $('#qq-disc-hint').textContent = afterBind
+    ? '聊天机器人需要有一条网关连接才算「在线」，手机端从「连接中」变成「已连接服务」后会自动跳到对话。'
+    : '拿到 openid 后会自动填入表单，临时连接随即关闭；120 秒内没有消息会自动结束。';
+  $('#qq-disc-retry').style.display = 'none';
+  $('#qq-disc-cancel').textContent = '取消';
+  openQQModal('qq-discover');
+}
+
+async function startQQDiscover() {
+  const appId = $('#ch-appid').value.trim();
+  const secret = $('#ch-secret').value;
+  const editing = state.editingChannel;
+  if (!appId) return toast('请先填写 AppID', 'err');
+  if (!secret && !editing) return toast('请先填写 AppSecret', 'err');
+
+  const tt = currentTargetType();
+  const afterBind = qqAux.afterBind;
+  qqAux.afterBind = false;
+  clearQQTimers();
+  qqAux.discoverId = '';
+  showQQDiscoverStep(tt, afterBind);
+  $('#qq-disc-status').textContent = '正在连接 QQ 网关…';
+
+  // 扫码完成后后端已经建了一条连接（让机器人上线），类型一致就直接接着用它。
+  const adopted = await takePendingDiscover(tt, appId);
+  if (adopted) {
+    qqAux.discoverId = adopted;
+    $('#qq-disc-status').textContent = tt === 'group'
+      ? '连接已就绪，等待群消息…（需要 @机器人，普通聊天不会上报）'
+      : '连接已就绪，等待私聊消息…';
+    qqAux.discoverTimer = setInterval(pollQQDiscover, 1500);
+    return;
+  }
+
+  const body = { app_id: appId, app_secret: secret, target_type: tt };
+  if (editing) body.channel_id = editing.id; // 编辑态可让后端从已存配置取 AppSecret
+  try {
+    const r = await api('/qq/discover/start', { method: 'POST', body });
+    qqAux.discoverId = r.id;
+    $('#qq-disc-status').textContent = tt === 'group'
+      ? '已连接，等待群消息…（需要 @机器人，普通聊天不会上报）'
+      : '已连接，等待私聊消息…';
+    qqAux.discoverTimer = setInterval(pollQQDiscover, 1500);
+  } catch (e) {
+    $('#qq-disc-t').textContent = '获取失败';
+    $('#qq-disc-status').textContent = e.message;
+  }
+}
+
+async function pollQQDiscover() {
+  if (!qqAux.discoverId) return;
+  let r;
+  try {
+    r = await api(`/qq/discover/${qqAux.discoverId}`);
+  } catch (e) {
+    clearQQTimers();
+    qqAux.discoverId = '';
+    $('#qq-disc-t').textContent = '获取失败';
+    $('#qq-disc-status').textContent = e.message;
+    return;
+  }
+  if (r.status === 'found') {
+    clearQQTimers();
+    qqAux.discoverId = '';
+    const openid = r.openid || '';
+    closeQQModals();
+    clearTargetGuide();
+    if (openid) {
+      $('#ch-target-id').value = openid;
+      $('#ch-target-id').classList.add('flash');
+      setTimeout(() => $('#ch-target-id').classList.remove('flash'), 1200);
+      toast('已获取 openid，记得保存通道');
+    } else {
+      toast('未拿到 openid，请重新获取', 'err');
+    }
+    return;
+  }
+  if (r.status === 'timeout') {
+    clearQQTimers();
+    qqAux.discoverId = '';
+    $('#qq-disc-t').textContent = '等待超时';
+    $('#qq-disc-status').textContent = '120 秒内没有收到消息，临时连接已关闭。';
+    $('#qq-disc-hint').textContent = '若刚完成扫码，AppID / AppSecret 已回填，可以先保存通道，之后再点「获取 openid」补 openid。';
+    $('#qq-disc-retry').style.display = '';
+    $('#qq-disc-cancel').textContent = '关闭';
+    return;
+  }
+  if (r.status === 'canceled') {
+    clearQQTimers();
+    qqAux.discoverId = '';
+    $('#qq-disc-t').textContent = '已取消';
+    $('#qq-disc-status').textContent = '临时连接已关闭。';
+    return;
+  }
+  if (r.status === 'error') {
+    clearQQTimers();
+    qqAux.discoverId = '';
+    $('#qq-disc-t').textContent = '获取失败';
+    $('#qq-disc-status').textContent = r.message || '请检查 AppID / AppSecret 与事件订阅权限';
+    $('#qq-disc-hint').textContent = '若提示无法访问网关，通常是服务器出网或 QQ 开放平台 IP 白名单的问题；凭据本身已回填，不影响保存通道。';
+    $('#qq-disc-retry').style.display = '';
+    $('#qq-disc-cancel').textContent = '关闭';
+    return;
+  }
+  $('#qq-disc-status').textContent = '已连接，等待消息…';
+}
+
+async function startQQQR() {
+  clearQQTimers();
+  qqAux.qrTask = '';
+  qqAux.qrFails = 0;
+  qqAux.qrTT = currentTargetType(); // 弹层是模态的，锁定打开时的类型
+  $('#qq-qr-retry').style.display = 'none';
+  $('#qq-qr-img').removeAttribute('src');
+  $('#qq-qr-state').textContent = '正在生成二维码…';
+  openQQModal('qq-qr');
+  try {
+    const r = await api('/qq/qr/start', { method: 'POST' });
+    qqAux.qrTask = r.task_id;
+    $('#qq-qr-img').src = r.qr_png;
+    $('#qq-qr-state').textContent = '请用手机 QQ 扫码并确认授权';
+    const iv = Math.max(2, Number(r.interval) || 2) * 1000;
+    qqAux.qrTimer = setInterval(pollQQQR, iv);
+  } catch (e) {
+    $('#qq-qr-state').textContent = e.message;
+    $('#qq-qr-retry').style.display = '';
+  }
+}
+
+async function pollQQQR() {
+  if (!qqAux.qrTask) return;
+  let r;
+  try {
+    const tt = encodeURIComponent(qqAux.qrTT || 'group');
+    r = await api(`/qq/qr/poll?task_id=${encodeURIComponent(qqAux.qrTask)}&target_type=${tt}`);
+    qqAux.qrFails = 0;
+  } catch (e) {
+    qqAux.qrFails += 1;
+    $('#qq-qr-state').textContent = e.message;
+    if (qqAux.qrFails >= 3) {
+      clearQQTimers();
+      qqAux.qrTask = '';
+      $('#qq-qr-retry').style.display = '';
+    }
+    return;
+  }
+  if (r.status === 'completed') {
+    clearQQTimers();
+    qqAux.qrTask = '';
+    if (r.app_id) $('#ch-appid').value = r.app_id;
+    if (r.app_secret) {
+      $('#ch-secret').value = r.app_secret;
+      $('#ch-secret').placeholder = '已回填，可留空表示不修改';
+    }
+    // 后端已用新凭据建好一条连接：它让机器人「上线」（手机端才结束“连接中”）。
+    // 这里先关弹窗，让用户明确选群聊/单聊，再点「获取 openid」按提示发消息；
+    // 那条连接留在 pending 里，类型一致时下一步直接复用。
+    qqAux.pendingId = r.discover_id || '';
+    qqAux.pendingTT = qqAux.qrTT || 'group';
+    qqAux.pendingApp = (r.app_id || $('#ch-appid').value).trim();
+    qqAux.afterBind = true;
+    closeQQModals();
+    guideToTargetFetch();
+    toast('机器人已创建，AppID / AppSecret 已回填。请选择群聊或单聊，再点「获取 openid」');
+    return;
+  }
+  if (r.status === 'expired') {
+    clearQQTimers();
+    qqAux.qrTask = '';
+    $('#qq-qr-state').textContent = '二维码已过期';
+    $('#qq-qr-retry').style.display = '';
+    return;
+  }
+  $('#qq-qr-state').textContent = '等待手机端确认…';
 }
 
 /* ---------------- 分组 ---------------- */
@@ -1524,6 +1802,7 @@ function openDrawer(id) {
   document.body.style.overflow = 'hidden';
 }
 function closeDrawers() {
+  dismissQQAux(true);
   $$('.drawer.on').forEach((d) => d.classList.remove('on'));
   if (!document.querySelector('.modal.on')) {
     $('#scrim').classList.remove('on');
@@ -1626,8 +1905,25 @@ $('#ch-target-type').addEventListener('click', (e) => {
   const c2c = b.dataset.tt === 'c2c';
   $('#ch-target-label').textContent = c2c ? '用户 openid' : '群 openid';
   $('#ch-target-id').placeholder = c2c ? 'user_openid' : 'group_openid';
+  const h = $('#ch-target-type-hint');
+  if (h) h.textContent = targetTypeHint(b.dataset.tt);
+  $('#ch-target-type').classList.remove('guide-pulse');
 });
 $('#g-save').addEventListener('click', saveGroup);
+
+// QQ 助手：获取 openid / 扫码创建机器人
+$('#ch-target-fetch').addEventListener('click', startQQDiscover);
+$('#ch-target-type-fetch').addEventListener('click', startQQDiscover);
+$('#ch-qr-create').addEventListener('click', startQQQR);
+$('#qq-disc-cancel').addEventListener('click', () => {
+  const wasRunning = !!qqAux.discoverId;
+  dismissQQAux(true);
+  if (wasRunning) toast('已取消');
+});
+$('#qq-disc-retry').addEventListener('click', startQQDiscover);
+$('#qq-qr-close').addEventListener('click', () => dismissQQAux(true));
+$('#qq-qr-retry').addEventListener('click', startQQQR);
+$('#qq-mask').addEventListener('click', () => dismissQQAux(true));
 
 $('#pw-save').addEventListener('click', async () => {
   const oldPw = $('#pw-old').value, n1 = $('#pw-new').value, n2 = $('#pw-new2').value;
