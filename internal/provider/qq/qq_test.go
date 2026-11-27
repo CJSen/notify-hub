@@ -22,7 +22,7 @@ func cfg() map[string]string {
 }
 
 func TestValidate(t *testing.T) {
-	s := New()
+	s := NewSender()
 	if err := s.Validate(cfg()); err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func TestValidate(t *testing.T) {
 }
 
 func TestMeta(t *testing.T) {
-	s := New()
+	s := NewSender()
 	if s.Type() != "qq_bot" {
 		t.Fatalf("Type = %q", s.Type())
 	}
@@ -175,7 +175,7 @@ func TestRetryAfterFilter(t *testing.T) {
 
 // TestAPIEntryReuse 校验按 app_id 复用 tokenSource/OpenAPI，secret 轮换时重建。
 func TestAPIEntryReuse(t *testing.T) {
-	q := New()
+	q := NewSender()
 	first := q.api("1000", "s1")
 	if again := q.api("1000", "s1"); again != first {
 		t.Fatal("同 app_id + 同 secret 应复用同一实例")
@@ -200,7 +200,7 @@ func TestAPIEntryReuse(t *testing.T) {
 
 // TestAPIConcurrent 校验并发取用时只创建一个实例。
 func TestAPIConcurrent(t *testing.T) {
-	q := New()
+	q := NewSender()
 	const n = 32
 	got := make([]openapi.OpenAPI, n)
 	var wg sync.WaitGroup

@@ -32,14 +32,15 @@ import (
 	"notifyhub/internal/logx"
 	"notifyhub/internal/model"
 	"notifyhub/internal/probe"
-	"notifyhub/internal/provider/qq"
+	"notifyhub/internal/provider"
+	"notifyhub/internal/provider/contract"
+	"notifyhub/internal/provider/registry"
 	"notifyhub/internal/secret"
 	"notifyhub/internal/store"
 	"notifyhub/internal/webui"
 )
 
 func main() {
-	qq.Quiet() // botgo 默认会把每次 HTTP 请求/响应体打到 stdout，先降噪
 	args := os.Args[1:]
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		runServe(args)
@@ -93,13 +94,15 @@ func usage() {
 // ---------- bootstrap ----------
 
 type app struct {
-	cfg  config.Config
-	st   *store.Store
-	kr   *secret.Keyring
-	log  *slog.Logger
-	reg  *adapter.Registry
-	eng  *engine.Engine
-	http *http.Client
+	cfg     config.Config
+	st      *store.Store
+	kr      *secret.Keyring
+	log     *slog.Logger
+	reg     *registry.Registry // Provider 注册中心
+	senders *adapter.Registry  // 发送能力（引擎唯一依赖）
+	env     *contract.Env      // 注入给 Provider 的公共依赖
+	eng     *engine.Engine
+	http    *http.Client
 }
 
 var netDialer = &net.Dialer{Timeout: 3 * time.Second, KeepAlive: 30 * time.Second}
@@ -151,15 +154,57 @@ func boot(withEngine bool) *app {
 		fatal("加载主密钥失败", err)
 	}
 	a := &app{cfg: cfg, st: st, kr: kr, http: newHTTPClient()}
-	a.reg = newRegistry()
+	a.env = &contract.Env{
+		Store:   st,
+		Keyring: kr,
+		HTTP:    a.http,
+		Log:     logx.New("info"),
+		DataDir: cfg.DataDir,
+		Version: api.Version,
+	}
+	a.reg = registry.New()
+	if err := provider.RegisterAll(a.reg, a.env); err != nil {
+		fatal("注册 Provider 失败", err)
+	}
+	a.senders = buildSenders(a.reg)
+	a.initProviders(context.Background())
 	if withEngine {
-		eng, err := engine.New(st, kr, logx.New("info"), a.reg, a.http)
+		eng, err := engine.New(st, kr, logx.New("info"), a.senders, a.http)
 		if err != nil {
 			fatal("加载配置快照失败", err)
 		}
 		a.eng = eng
 	}
 	return a
+}
+
+// buildSenders 把实现了 SenderProvider 的插件汇总成引擎使用的发送注册表。
+func buildSenders(reg *registry.Registry) *adapter.Registry {
+	out := adapter.NewRegistry()
+	for _, p := range reg.All() {
+		sp, ok := p.(contract.SenderProvider)
+		if !ok || sp.Sender() == nil {
+			continue
+		}
+		out.Register(sp.Sender())
+	}
+	return out
+}
+
+func (a *app) initProviders(ctx context.Context) {
+	for _, p := range a.reg.All() {
+		if err := p.Init(ctx); err != nil {
+			fatal("初始化 Provider "+p.Name()+" 失败", err)
+		}
+	}
+}
+
+func (a *app) closeProviders() {
+	for _, p := range a.reg.All() {
+		if err := p.Close(); err != nil {
+			fmt.Fprintf(os.Stderr, "关闭 Provider %s 失败: %v\n", p.Name(), err)
+		}
+	}
 }
 
 func (a *app) ensureToken() (created bool, plain string) {
@@ -205,12 +250,6 @@ func newToken() (string, error) {
 	return "nh_" + base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-func newRegistry() *adapter.Registry {
-	reg := adapter.NewRegistry()
-	reg.Register(qq.New())
-	return reg
-}
-
 // ---------- serve ----------
 
 func runServe(args []string) {
@@ -240,10 +279,11 @@ func runServe(args []string) {
 
 	logger := logx.New("info")
 	probeRunner := probe.New(a.eng, a.st, logger)
-	discMgr := qq.NewDiscoverer()
-	bindMgr := qq.NewBinder(a.http)
-	adminSrv := admin.New(a.st, a.eng, a.kr, logger, probeRunner, discMgr, bindMgr,
+	adminSrv := admin.New(a.st, a.eng, a.kr, logger, probeRunner, a.reg,
 		cfg.DataDir, api.Version, cfg.TrustProxy)
+	// 插件继承统一的认证与审计能力，然后自动挂载各自的管理 API。
+	a.env.Admin = adminSrv.Kit()
+	adminSrv.MountProviders()
 
 	// 首次使用 WebUI 需要一次性 Setup Token（BR-10-02）。
 	bootCtx := context.Background()
@@ -260,6 +300,8 @@ func runServe(args []string) {
 	apiSrv := api.New(a.eng, a.st, logger, cfg.TrustProxy)
 	mux := http.NewServeMux()
 	mux.Handle("/admin/api/", adminSrv.Handler())
+	// 各 Provider 的独立管理页面（资源来自插件内嵌的 webui/）。
+	mux.Handle(admin.ProviderUIPrefix, adminSrv.ProviderUIHandler())
 	// 对外 JSON API 独占 /api/ 命名空间（含其自身的 JSON 404）。
 	mux.Handle("/api/", apiSrv.Handler())
 	mux.Handle("/healthz", apiSrv.Handler())
@@ -297,6 +339,7 @@ func runServe(args []string) {
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fatal("HTTP 服务异常退出", err)
 	}
+	a.closeProviders()
 	a.st.Close()
 	fmt.Println("已停止")
 }
@@ -377,7 +420,7 @@ func cmdChannel(args []string) {
 	case "add":
 		fs := flag.NewFlagSet("channel add", flag.ExitOnError)
 		name := fs.String("name", "", "通道名（1-64 字符，与组名共命名空间）")
-		typ := fs.String("type", model.TypeQQBot, "通道类型")
+		typ := fs.String("type", "", "通道类型（默认取已注册的唯一类型）")
 		appID := fs.String("app-id", "", "QQ 机器人 AppID")
 		appSecret := fs.String("app-secret", "", "QQ 机器人 AppSecret")
 		targetType := fs.String("target-type", "group", "QQ 目标类型 group|c2c")
@@ -387,8 +430,19 @@ func cmdChannel(args []string) {
 		cfgKV := fs.String("config", "", "通用参数，逗号分隔 k=v")
 		fs.Parse(args[1:])
 
-		if *name == "" || *typ == "" {
+		if *name == "" {
 			fatal("必须提供 -name", nil)
+		}
+		if *typ == "" {
+			types := a.senders.Types()
+			switch len(types) {
+			case 0:
+				fatal("没有已注册的通道类型", nil)
+			case 1:
+				*typ = types[0]
+			default:
+				fatal("请用 -type 指定通道类型（可用: "+strings.Join(types, ", ")+"）", nil)
+			}
 		}
 		cfg := map[string]string{}
 		for _, kv := range strings.Split(*cfgKV, ",") {
@@ -401,16 +455,22 @@ func cmdChannel(args []string) {
 				cfg[strings.TrimSpace(parts[0])] = strings.TrimSpace(parts[1])
 			}
 		}
-		switch *typ {
-		case model.TypeQQBot:
+		// 便捷参数直接映射成配置键；具体键名由各 Provider 自己解释。
+		if *appID != "" {
 			cfg["app_id"] = *appID
+		}
+		if *appSecret != "" {
 			cfg["app_secret"] = *appSecret
+		}
+		if *targetType != "" {
 			cfg["target_type"] = *targetType
+		}
+		if *targetID != "" {
 			cfg["target_id"] = *targetID
 		}
-		sender, ok := a.reg.Get(*typ)
+		sender, ok := a.senders.Get(*typ)
 		if !ok {
-			fatal("未知通道类型: "+*typ+"（可用: "+strings.Join(a.reg.Types(), ", ")+"）", nil)
+			fatal("未知通道类型: "+*typ+"（可用: "+strings.Join(a.senders.Types(), ", ")+"）", nil)
 		}
 		if err := sender.Validate(cfg); err != nil {
 			fatal("参数校验失败: "+err.Error(), nil)
@@ -667,9 +727,6 @@ func cmdFallback(args []string) {
 		_ = a.st.InsertAudit(ctx, store.AuditEntry{Actor: "api", Action: "update", ObjectType: "setting",
 			ObjectID: "fallback_channel_id", AfterJSON: c.Name})
 		fmt.Printf("兜底通道已设为 %s\n", c.Name)
-		if c.Type == "wechat_clawbot" {
-			fmt.Println("⚠️  ClawBot 需用户先发消息激活，不建议作为兜底")
-		}
 	case "unset":
 		if err := a.st.SetSetting(ctx, "fallback_channel_id", ""); err != nil {
 			fatal("清除兜底通道失败", err)
@@ -895,7 +952,7 @@ func cmdSend(args []string) {
 
 func doSend(a *app, target, title, content, link, wait string) {
 	if a.eng == nil {
-		eng, err := engine.New(a.st, a.kr, logx.New("info"), a.reg, a.http)
+		eng, err := engine.New(a.st, a.kr, logx.New("info"), a.senders, a.http)
 		if err != nil {
 			fatal("加载配置快照失败", err)
 		}

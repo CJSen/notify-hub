@@ -178,6 +178,21 @@ func (m *Discoverer) Get(id string) (status, openid, targetType string, err erro
 	return s.status, s.openid, s.got, nil
 }
 
+// Close 关闭全部进行中的会话（进程退出时调用，避免连接悬空）。
+func (m *Discoverer) Close() {
+	m.mu.Lock()
+	ids := make([]string, 0, len(m.sessions))
+	for id, s := range m.sessions {
+		if s.running() {
+			ids = append(ids, id)
+		}
+	}
+	m.mu.Unlock()
+	for _, id := range ids {
+		_ = m.Cancel(id)
+	}
+}
+
 // Cancel 取消会话并等待协程退出（连接一定会关闭）。
 func (m *Discoverer) Cancel(id string) error {
 	m.mu.Lock()

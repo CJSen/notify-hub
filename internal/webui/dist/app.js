@@ -18,7 +18,7 @@ const state = {
   logs: { items: [], total: 0, page: 1, page_size: 50 },
   filters: { q: '', type: '', tab: '', logRange: 'today', logTarget: '', logStatus: '', logKind: '', logQ: '' },
   audit: { object_type: '', actor: '', range: '7d' },
-  editingChannel: null,
+  providers: [],
   editingGroup: null,
   currentLog: null,
 };
@@ -89,13 +89,16 @@ function fmtDur(ms) {
 }
 function fmtNum(n) { return Number(n || 0).toLocaleString('zh-CN'); }
 
-const TYPE_LABEL = { qq_bot: 'QQ 机器人' };
-const TYPE_BADGE = { qq_bot: ['QQ', 'tbadge--qq'] };
-function typeLabel(t) { return TYPE_LABEL[t] || t; }
+// 渠道类型 → Provider 元数据由后端 /admin/api/providers 提供，前端不维护平台清单。
+function providerOfType(t) { return (state.providers || []).find((p) => p.channel_type === t); }
+function typeLabel(t) { const p = providerOfType(t); return p ? p.display_name : t; }
 function typeBadge(t, small = false) {
-  const v = TYPE_BADGE[t] || [String(t).slice(0, 2), ''];
-  return `<span class="tbadge ${small ? 'tbadge--sm' : ''} ${v[1]}">${esc(v[0])}</span>`;
+  const p = providerOfType(t);
+  const label = p ? p.short_name || p.display_name || p.name : String(t).slice(0, 2);
+  return `<span class="tbadge ${small ? 'tbadge--sm' : ''}">${esc(label)}</span>`;
 }
+function providerPage(p, qs = '') { return p.admin_url + qs; }
+function providerForChannel(c) { return (state.providers || []).find((p) => p.channel_type === c.type && p.admin_ui); }
 
 const MSG_STATUS = {
   succeeded: ['成功', 'ok'],
@@ -136,6 +139,10 @@ async function boot() {
     if (!res.ok) throw new Error('unauth');
     const data = await res.json();
     state.me = data.data;
+    try {
+      const l = await api('/providers');
+      state.providers = l.providers || [];
+    } catch (_) { /* 元数据缺失时退化为原始类型名 */ }
     renderShell();
     navigate(location.hash || '#/dashboard');
   } catch (_) {
@@ -248,10 +255,23 @@ const NAV = [
   { group: '参考', items: [{ k: 'docs', t: '接入指南', i: 'i-book' }] },
 ];
 
+function navGroups() {
+  const groups = NAV.map((g) => ({ ...g, items: g.items.slice() }));
+  // 已注册且带独立管理页的 Provider 自动追加为导航入口，无需维护平台清单。
+  const provs = (state.providers || []).filter((p) => p.admin_ui);
+  if (provs.length) {
+    groups.push({
+      group: '渠道平台',
+      items: provs.map((p) => ({ k: 'p:' + p.name, t: p.display_name, i: 'i-plug', href: p.admin_url })),
+    });
+  }
+  return groups;
+}
+
 function renderShell() {
-  const navHTML = NAV.map((g) => `<div class="nav-group"><div class="nav-group-t">${g.group}</div>
-    ${g.items.map((it) => `<button class="nav-item" data-nav="${it.k}">${icon(it.i)}
-      ${it.t}${it.count ? `<span class="count" data-count="${it.count}">0</span>` : ''}
+  const navHTML = navGroups().map((g) => `<div class="nav-group"><div class="nav-group-t">${g.group}</div>
+    ${g.items.map((it) => `<button class="nav-item" data-nav="${it.k}"${it.href ? ` data-href="${esc(it.href)}"` : ''}>${icon(it.i)}
+      ${esc(it.t)}${it.count ? `<span class="count" data-count="${it.count}">0</span>` : ''}
       ${it.dot ? '<span class="dot-red" id="fb-dot" style="display:none"></span>' : ''}</button>`).join('')}
   </div>`).join('');
 
@@ -274,7 +294,10 @@ function renderShell() {
     state.me = null;
     renderLogin();
   });
-  $$('[data-nav]').forEach((b) => b.addEventListener('click', () => { location.hash = '#/' + b.dataset.nav; }));
+  $$('[data-nav]').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.href) { location.href = b.dataset.href; return; }
+    location.hash = '#/' + b.dataset.nav;
+  }));
   refreshShellMeta();
 }
 
@@ -513,9 +536,12 @@ async function runProbe() {
 /* ---------------- 通道 ---------------- */
 
 async function viewChannels(host) {
+  const pl = await api('/providers').catch(() => ({ providers: [] }));
   const [ch, gr] = await Promise.all([api('/channels'), api('/groups')]);
-  state.channels = ch.channels; state.groups = gr.groups;
+  state.channels = ch.channels; state.groups = gr.groups; state.providers = pl.providers || [];
   const all = ch.channels;
+  const typeOpts = (state.providers || []).filter((p) => p.sender)
+    .map((p) => `<option value="${esc(p.channel_type)}">${esc(p.display_name)}</option>`).join('');
   host.innerHTML = `<section class="view on">
     ${pageHead({ eyebrow: '投递 / 通道', title: '通道管理', sub: '一个通道 = 某个群里的一个机器人。名称与分组共用命名空间，全局唯一。',
       actions: `<button class="btn btn-primary" id="ch-add">${icon('i-plus')}新增通道</button>` })}
@@ -523,7 +549,7 @@ async function viewChannels(host) {
       <div class="card">
         <div class="filters">
           <div class="field field--grow">${icon('i-search')}<input placeholder="搜索通道名称…" id="f-q" value="${esc(state.filters.q)}"></div>
-          <div class="field"><select id="f-type"><option value="">全部类型</option><option value="qq_bot">QQ 机器人</option></select></div>
+          <div class="field"><select id="f-type"><option value="">全部类型</option>${typeOpts}</select></div>
           <div class="seg" id="f-tab">
             <button data-st="" class="${state.filters.tab === '' ? 'on' : ''}">全部 ${all.length}</button>
             <button data-st="ok" class="${state.filters.tab === 'ok' ? 'on' : ''}">正常 ${all.filter((c) => c.enabled && c.status === 'ok').length}</button>
@@ -550,6 +576,7 @@ async function viewChannels(host) {
     const tab = state.filters.tab;
     const list = all.filter((c) => {
       if (q && !c.name.toLowerCase().includes(q)) return false;
+      if (state.filters.type && c.type !== state.filters.type) return false;
       if (tab === 'ok' && !(c.enabled && c.status === 'ok')) return false;
       if (tab === 'bad' && !(c.enabled && c.status !== 'ok')) return false;
       if (tab === 'off' && c.enabled) return false;
@@ -586,7 +613,12 @@ async function viewChannels(host) {
         navigate('#/channels');
       } catch (e) { toast(e.message, 'err'); b.disabled = false; }
     }));
-    $$('[data-edit]').forEach((b) => b.addEventListener('click', () => openChannel(b.dataset.edit)));
+    $$('[data-edit]').forEach((b) => b.addEventListener('click', () => {
+      const c = all.find((x) => x.id === b.dataset.edit);
+      const p = c && providerForChannel(c);
+      if (!p) { toast('该平台未提供独立管理页面', 'err'); return; }
+      location.href = providerPage(p, '?edit=' + encodeURIComponent(c.id));
+    }));
     $$('[data-del]').forEach((b) => b.addEventListener('click', () => {
       const c = all.find((x) => x.id === b.dataset.del);
       const refs = c.groups.length;
@@ -603,9 +635,9 @@ async function viewChannels(host) {
     }));
   };
 
-  $('#ch-add').addEventListener('click', () => openChannel(null));
+  $('#ch-add').addEventListener('click', openProviderPicker);
   $('#f-q').addEventListener('input', (e) => { state.filters.q = e.target.value; render(); });
-  $('#f-type').addEventListener('change', () => {});
+  $('#f-type').addEventListener('change', (e) => { state.filters.type = e.target.value; render(); });
   $$('#f-tab button').forEach((b) => b.addEventListener('click', () => {
     state.filters.tab = b.dataset.st;
     $$('#f-tab button').forEach((x) => x.classList.toggle('on', x === b));
@@ -614,379 +646,21 @@ async function viewChannels(host) {
   render();
 }
 
-// AppSecret 明文切换：眼睛图标随状态切换，供抽屉内的密码框复用。
-function setSecretVisible(on) {
-  const input = $('#ch-secret');
-  const eye = $('#ch-secret-eye');
-  if (!input || !eye) return;
-  input.type = on ? 'text' : 'password';
-  const title = on ? '隐藏 AppSecret' : '显示 AppSecret';
-  eye.innerHTML = icon(on ? 'i-eye-off' : 'i-eye');
-  eye.title = title;
-  eye.setAttribute('aria-label', title);
-  eye.setAttribute('aria-pressed', on ? 'true' : 'false');
-}
+/* ---------------- 平台选择 ---------------- */
 
-function openChannel(id) {
-  const c = id ? state.channels.find((x) => x.id === id) : null;
-  state.editingChannel = c;
-  $('#dw-channel-t').textContent = c ? `编辑通道 · ${c.name}` : '新增通道';
-  $('#ch-name').value = c ? c.name : '';
-  $('#ch-name').disabled = false;
-  $('#ch-appid').value = c && c.config ? c.config.app_id || '' : '';
-  $('#ch-secret').value = '';
-  $('#ch-secret').placeholder = c && c.has_secret && c.has_secret.app_secret ? '已设置，留空表示不修改' : '';
-  setSecretVisible(false);
-  $('#ch-target-id').value = c && c.config ? c.config.target_id || '' : '';
-  const tt = c && c.config && c.config.target_type === 'c2c' ? 'c2c' : 'group';
-  $$('#ch-target-type button').forEach((b) => b.classList.toggle('on', b.dataset.tt === tt));
-  $('#ch-target-label').textContent = tt === 'c2c' ? '用户 openid' : '群 openid';
-  $('#ch-target-id').placeholder = tt === 'c2c' ? 'user_openid' : 'group_openid';
-  clearTargetGuide();
-  const ttHint = $('#ch-target-type-hint');
-  if (ttHint) ttHint.textContent = targetTypeHint(tt);
-  $('#ch-timeout').value = c && c.timeout_ms ? c.timeout_ms / 1000 : 5;
-  $('#ch-rate').value = c ? c.rate_per_min : 16;
-  $('#ch-rate-hint').textContent = `平台上限 ${c ? c.rate_limit : 20} 条/分，只能调低。`;
-  $('#ch-enabled').checked = c ? c.enabled : true;
-
-  $('#ch-groups').innerHTML = state.groups.length ? state.groups.map((g) => {
-    const on = c ? c.groups.some((x) => x.id === g.id) : false;
-    return `<button type="button" class="chip ${on ? 'on' : ''}" data-gid="${g.id}">${esc(g.name)}<span class="n">${g.total}</span></button>`;
-  }).join('') : '<span class="hint">还没有分组</span>';
-  $$('#ch-groups .chip').forEach((b) => b.addEventListener('click', () => b.classList.toggle('on')));
-  updateCurl();
-  openDrawer('dw-channel');
-}
-
-function updateCurl() {
-  const name = $('#ch-name').value.trim() || 'qq-main';
-  const host = location.origin;
-  $('#ch-curl').innerHTML = `<span class="k">curl</span> -X POST ${esc(host)}/api/v1/notify \\
-  -H <span class="s">"Authorization: Bearer $NH_TOKEN"</span> \\
-  -H <span class="s">"Content-Type: application/json"</span> \\
-  -d <span class="s">'{"target":"<b class="t">${esc(name)}</b>","title":"连通性测试","content":"来自 notify-hub 的测试消息 · 通道「${esc(name)}」"}'</span>`;
-}
-
-function channelPayload() {
-  const groupIDs = $$('#ch-groups .chip.on').map((b) => b.dataset.gid);
-  const tt = $('#ch-target-type button.on') ? $('#ch-target-type button.on').dataset.tt : 'group';
-  const timeout = Math.round(parseFloat($('#ch-timeout').value || '0') * 1000) || 0;
-  const rate = parseFloat($('#ch-rate').value || '0') || 0;
-  return {
-    name: $('#ch-name').value.trim(),
-    type: 'qq_bot',
-    enabled: $('#ch-enabled').checked,
-    timeout_ms: timeout,
-    rate_per_min: rate,
-    groups: groupIDs,
-    config: {
-      app_id: $('#ch-appid').value.trim(),
-      app_secret: $('#ch-secret').value,
-      target_type: tt,
-      target_id: $('#ch-target-id').value.trim(),
-    },
-  };
-}
-
-async function saveChannel(testAfter) {
-  const body = channelPayload();
-  if (!body.name) return toast('请填写通道名称', 'err');
-  if (!body.config.app_id) return toast('请填写 AppID', 'err');
-  if (!body.config.target_id) return toast('请填写 openid', 'err');
-  if (!state.editingChannel && !body.config.app_secret) return toast('请填写 AppSecret', 'err');
-  const btn = testAfter ? $('#ch-test') : $('#ch-save');
-  btn.disabled = true;
-  try {
-    let id = state.editingChannel ? state.editingChannel.id : null;
-    if (id) await api(`/channels/${id}`, { method: 'PUT', body });
-    else { const r = await api('/channels', { method: 'POST', body }); id = r.id; }
-    closeDrawers();
-    toast(testAfter ? '已保存，正在发送测试…' : '通道已保存');
-    if (testAfter) {
-      const r = await api(`/channels/${id}/test`, { method: 'POST' });
-      toast(r.errcode === 0 ? '测试消息已送达' : `测试失败：${r.errmsg}`, r.errcode === 0 ? 'ok' : 'err');
-    }
-    state.editingChannel = null;
-    navigate('#/channels');
-    refreshShellMeta();
-  } catch (e) { toast(e.message, 'err'); }
-  btn.disabled = false;
-}
-
-/* ---------------- QQ 助手：openid 获取 / 扫码创建机器人 ---------------- */
-
-// pendingId：扫码完成时后端顺手建的那条连接（用于让机器人上线）。
-// 用户选完类型点「获取」时优先复用它，避免撞上 discover_busy。
-const qqAux = {
-  discoverId: '', discoverTimer: null, qrTask: '', qrTimer: null, qrFails: 0,
-  qrTT: 'group', pendingId: '', pendingTT: '', pendingApp: '', afterBind: false,
-};
-
-function openQQModal(id) {
-  $('#qq-mask').classList.add('on');
-  const el = document.getElementById(id);
-  if (el) el.classList.add('on');
-}
-function closeQQModals() {
-  $$('.qq-modal.on').forEach((m) => m.classList.remove('on'));
-  $('#qq-mask').classList.remove('on');
-}
-function clearQQTimers() {
-  if (qqAux.discoverTimer) { clearInterval(qqAux.discoverTimer); qqAux.discoverTimer = null; }
-  if (qqAux.qrTimer) { clearInterval(qqAux.qrTimer); qqAux.qrTimer = null; }
-}
-// 关闭助手弹层；cancelRemote=true 时顺手让后端释放 WS 连接 / 绑定任务。
-function dismissQQAux(cancelRemote) {
-  clearQQTimers();
-  if (cancelRemote) {
-    if (qqAux.discoverId) api(`/qq/discover/${qqAux.discoverId}/cancel`, { method: 'POST' }).catch(() => {});
-    if (qqAux.pendingId) api(`/qq/discover/${qqAux.pendingId}/cancel`, { method: 'POST' }).catch(() => {});
-    if (qqAux.qrTask) api('/qq/qr/cancel', { method: 'POST', body: { task_id: qqAux.qrTask } }).catch(() => {});
-  }
-  qqAux.discoverId = ''; qqAux.pendingId = ''; qqAux.pendingTT = ''; qqAux.pendingApp = '';
-  qqAux.qrTask = ''; qqAux.qrFails = 0; qqAux.afterBind = false;
-  closeQQModals();
-}
-
-function targetTypeHint(tt) {
-  return tt === 'c2c'
-    ? '选择类型后点「获取 openid」，在手机 QQ 里私聊机器人发一句话即可自动填入。'
-    : '选择类型后点「获取 openid」，在群里 @机器人 发一句话即可自动填入。';
-}
-
-// 扫码创建成功：把注意力引到「目标类型 → 获取 openid」这一段。
-function guideToTargetFetch() {
-  const box = $('#ch-get-guide');
-  if (box) box.style.display = '';
-  ['#ch-target-type', '#ch-target-type-fetch'].forEach((sel) => {
-    const el = $(sel);
-    if (!el) return;
-    el.classList.remove('guide-pulse');
-    void el.offsetWidth; // 强制重排，保证动效可重复触发
-    el.classList.add('guide-pulse');
-  });
-  const seg = $('#ch-target-type');
-  if (seg && seg.scrollIntoView) seg.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  const h = $('#ch-target-type-hint');
-  if (h) h.textContent = targetTypeHint(currentTargetType());
-}
-
-function clearTargetGuide() {
-  const box = $('#ch-get-guide');
-  if (box) box.style.display = 'none';
-  ['#ch-target-type', '#ch-target-type-fetch'].forEach((sel) => {
-    const el = $(sel);
-    if (el) el.classList.remove('guide-pulse');
-  });
-}
-
-// 取回扫码时遗留的连接：类型与 AppID 都一致、且仍在运行才复用。
-async function takePendingDiscover(tt, appId) {
-  const id = qqAux.pendingId, prevTT = qqAux.pendingTT, prevApp = qqAux.pendingApp;
-  qqAux.pendingId = ''; qqAux.pendingTT = ''; qqAux.pendingApp = '';
-  if (!id) return '';
-  if (prevTT !== tt || (prevApp && appId && prevApp !== appId)) {
-    // 类型 / AppID 变了：这条连接没用，取消后再新建（Cancel 返回时后端已释放连接）。
-    try { await api(`/qq/discover/${id}/cancel`, { method: 'POST' }); } catch (_) {}
-    return '';
-  }
-  try {
-    const r = await api(`/qq/discover/${id}`);
-    if (r.status === 'running') return id;
-  } catch (_) { /* 已结束或已过期，走新建 */ }
-  return '';
-}
-
-function currentTargetType() {
-  const on = $('#ch-target-type button.on');
-  return on ? on.dataset.tt : 'group';
-}
-
-// 渲染"等待消息"弹层。afterBind=true 表示刚扫码创建完机器人，
-// 此时机器人需要先被拉进群 / 打开对话，文案要交代清楚这一步。
-function showQQDiscoverStep(tt, afterBind) {
-  const isGroup = tt === 'group';
-  const prefix = afterBind ? '机器人已创建，AppID / AppSecret 已回填。' : '';
-  $('#qq-disc-t').textContent = isGroup ? '下一步：在群里 @机器人 发一句话' : '下一步：私聊机器人发一句话';
-  $('#qq-disc-sub').textContent = isGroup
-    ? `${prefix}请先把机器人拉进群，然后在群里 @机器人 发一句话。`
-    : `${prefix}请在手机 QQ 里打开与机器人的对话，随便发一句话。`;
-  $('#qq-disc-status').textContent = '正在让机器人上线…';
-  $('#qq-disc-hint').textContent = afterBind
-    ? '聊天机器人需要有一条网关连接才算「在线」，手机端从「连接中」变成「已连接服务」后会自动跳到对话。'
-    : '拿到 openid 后会自动填入表单，临时连接随即关闭；120 秒内没有消息会自动结束。';
-  $('#qq-disc-retry').style.display = 'none';
-  $('#qq-disc-cancel').textContent = '取消';
-  openQQModal('qq-discover');
-}
-
-async function startQQDiscover() {
-  const appId = $('#ch-appid').value.trim();
-  const secret = $('#ch-secret').value;
-  const editing = state.editingChannel;
-  if (!appId) return toast('请先填写 AppID', 'err');
-  if (!secret && !editing) return toast('请先填写 AppSecret', 'err');
-
-  const tt = currentTargetType();
-  const afterBind = qqAux.afterBind;
-  qqAux.afterBind = false;
-  clearQQTimers();
-  qqAux.discoverId = '';
-  showQQDiscoverStep(tt, afterBind);
-  $('#qq-disc-status').textContent = '正在连接 QQ 网关…';
-
-  // 扫码完成后后端已经建了一条连接（让机器人上线），类型一致就直接接着用它。
-  const adopted = await takePendingDiscover(tt, appId);
-  if (adopted) {
-    qqAux.discoverId = adopted;
-    $('#qq-disc-status').textContent = tt === 'group'
-      ? '连接已就绪，等待群消息…（需要 @机器人，普通聊天不会上报）'
-      : '连接已就绪，等待私聊消息…';
-    qqAux.discoverTimer = setInterval(pollQQDiscover, 1500);
+// 新增通道统一走各 Provider 自己的管理页面：主 UI 不感知平台字段。
+function openProviderPicker() {
+  const provs = (state.providers || []).filter((p) => p.admin_ui);
+  if (!provs.length) {
+    toast('当前没有带管理页面的渠道平台', 'err');
     return;
   }
-
-  const body = { app_id: appId, app_secret: secret, target_type: tt };
-  if (editing) body.channel_id = editing.id; // 编辑态可让后端从已存配置取 AppSecret
-  try {
-    const r = await api('/qq/discover/start', { method: 'POST', body });
-    qqAux.discoverId = r.id;
-    $('#qq-disc-status').textContent = tt === 'group'
-      ? '已连接，等待群消息…（需要 @机器人，普通聊天不会上报）'
-      : '已连接，等待私聊消息…';
-    qqAux.discoverTimer = setInterval(pollQQDiscover, 1500);
-  } catch (e) {
-    $('#qq-disc-t').textContent = '获取失败';
-    $('#qq-disc-status').textContent = e.message;
-  }
-}
-
-async function pollQQDiscover() {
-  if (!qqAux.discoverId) return;
-  let r;
-  try {
-    r = await api(`/qq/discover/${qqAux.discoverId}`);
-  } catch (e) {
-    clearQQTimers();
-    qqAux.discoverId = '';
-    $('#qq-disc-t').textContent = '获取失败';
-    $('#qq-disc-status').textContent = e.message;
-    return;
-  }
-  if (r.status === 'found') {
-    clearQQTimers();
-    qqAux.discoverId = '';
-    const openid = r.openid || '';
-    closeQQModals();
-    clearTargetGuide();
-    if (openid) {
-      $('#ch-target-id').value = openid;
-      $('#ch-target-id').classList.add('flash');
-      setTimeout(() => $('#ch-target-id').classList.remove('flash'), 1200);
-      toast('已获取 openid，记得保存通道');
-    } else {
-      toast('未拿到 openid，请重新获取', 'err');
-    }
-    return;
-  }
-  if (r.status === 'timeout') {
-    clearQQTimers();
-    qqAux.discoverId = '';
-    $('#qq-disc-t').textContent = '等待超时';
-    $('#qq-disc-status').textContent = '120 秒内没有收到消息，临时连接已关闭。';
-    $('#qq-disc-hint').textContent = '若刚完成扫码，AppID / AppSecret 已回填，可以先保存通道，之后再点「获取 openid」补 openid。';
-    $('#qq-disc-retry').style.display = '';
-    $('#qq-disc-cancel').textContent = '关闭';
-    return;
-  }
-  if (r.status === 'canceled') {
-    clearQQTimers();
-    qqAux.discoverId = '';
-    $('#qq-disc-t').textContent = '已取消';
-    $('#qq-disc-status').textContent = '临时连接已关闭。';
-    return;
-  }
-  if (r.status === 'error') {
-    clearQQTimers();
-    qqAux.discoverId = '';
-    $('#qq-disc-t').textContent = '获取失败';
-    $('#qq-disc-status').textContent = r.message || '请检查 AppID / AppSecret 与事件订阅权限';
-    $('#qq-disc-hint').textContent = '若提示无法访问网关，通常是服务器出网或 QQ 开放平台 IP 白名单的问题；凭据本身已回填，不影响保存通道。';
-    $('#qq-disc-retry').style.display = '';
-    $('#qq-disc-cancel').textContent = '关闭';
-    return;
-  }
-  $('#qq-disc-status').textContent = '已连接，等待消息…';
-}
-
-async function startQQQR() {
-  clearQQTimers();
-  qqAux.qrTask = '';
-  qqAux.qrFails = 0;
-  qqAux.qrTT = currentTargetType(); // 弹层是模态的，锁定打开时的类型
-  $('#qq-qr-retry').style.display = 'none';
-  $('#qq-qr-img').removeAttribute('src');
-  $('#qq-qr-state').textContent = '正在生成二维码…';
-  openQQModal('qq-qr');
-  try {
-    const r = await api('/qq/qr/start', { method: 'POST' });
-    qqAux.qrTask = r.task_id;
-    $('#qq-qr-img').src = r.qr_png;
-    $('#qq-qr-state').textContent = '请用手机 QQ 扫码并确认授权';
-    const iv = Math.max(2, Number(r.interval) || 2) * 1000;
-    qqAux.qrTimer = setInterval(pollQQQR, iv);
-  } catch (e) {
-    $('#qq-qr-state').textContent = e.message;
-    $('#qq-qr-retry').style.display = '';
-  }
-}
-
-async function pollQQQR() {
-  if (!qqAux.qrTask) return;
-  let r;
-  try {
-    const tt = encodeURIComponent(qqAux.qrTT || 'group');
-    r = await api(`/qq/qr/poll?task_id=${encodeURIComponent(qqAux.qrTask)}&target_type=${tt}`);
-    qqAux.qrFails = 0;
-  } catch (e) {
-    qqAux.qrFails += 1;
-    $('#qq-qr-state').textContent = e.message;
-    if (qqAux.qrFails >= 3) {
-      clearQQTimers();
-      qqAux.qrTask = '';
-      $('#qq-qr-retry').style.display = '';
-    }
-    return;
-  }
-  if (r.status === 'completed') {
-    clearQQTimers();
-    qqAux.qrTask = '';
-    if (r.app_id) $('#ch-appid').value = r.app_id;
-    if (r.app_secret) {
-      $('#ch-secret').value = r.app_secret;
-      $('#ch-secret').placeholder = '已回填，可留空表示不修改';
-    }
-    // 后端已用新凭据建好一条连接：它让机器人「上线」（手机端才结束“连接中”）。
-    // 这里先关弹窗，让用户明确选群聊/单聊，再点「获取 openid」按提示发消息；
-    // 那条连接留在 pending 里，类型一致时下一步直接复用。
-    qqAux.pendingId = r.discover_id || '';
-    qqAux.pendingTT = qqAux.qrTT || 'group';
-    qqAux.pendingApp = (r.app_id || $('#ch-appid').value).trim();
-    qqAux.afterBind = true;
-    closeQQModals();
-    guideToTargetFetch();
-    toast('机器人已创建，AppID / AppSecret 已回填。请选择群聊或单聊，再点「获取 openid」');
-    return;
-  }
-  if (r.status === 'expired') {
-    clearQQTimers();
-    qqAux.qrTask = '';
-    $('#qq-qr-state').textContent = '二维码已过期';
-    $('#qq-qr-retry').style.display = '';
-    return;
-  }
-  $('#qq-qr-state').textContent = '等待手机端确认…';
+  $('#prov-pick').innerHTML = provs.map((p) => `<a class="prov-card" href="${esc(providerPage(p, '?new=1'))}">
+    <span class="tbadge">${esc(p.short_name || p.display_name)}</span>
+    <span class="prov-card-b"><b>${esc(p.display_name)}</b><span>${esc(p.description || '')}</span></span>
+    ${icon('i-chev')}
+  </a>`).join('');
+  openModal('md-pick-provider');
 }
 
 /* ---------------- 分组 ---------------- */
@@ -1802,7 +1476,6 @@ function openDrawer(id) {
   document.body.style.overflow = 'hidden';
 }
 function closeDrawers() {
-  dismissQQAux(true);
   $$('.drawer.on').forEach((d) => d.classList.remove('on'));
   if (!document.querySelector('.modal.on')) {
     $('#scrim').classList.remove('on');
@@ -1884,7 +1557,9 @@ document.addEventListener('click', (e) => {
     const input = document.getElementById(revealEl.dataset.revealEl);
     if (input) {
       const show = input.type === 'password';
-      setSecretVisible(show);
+      input.type = show ? 'text' : 'password';
+      const use = revealEl.querySelector('use');
+      if (use) use.setAttribute('href', '/assets/icons.svg#' + (show ? 'i-eye-off' : 'i-eye'));
     }
     return;
   }
@@ -1895,35 +1570,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { closeDrawers(); closeModals(); }
 });
 
-$('#ch-save').addEventListener('click', () => saveChannel(false));
-$('#ch-test').addEventListener('click', () => saveChannel(true));
-$('#ch-name').addEventListener('input', updateCurl);
-$('#ch-target-type').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-tt]');
-  if (!b) return;
-  $$('#ch-target-type button').forEach((x) => x.classList.toggle('on', x === b));
-  const c2c = b.dataset.tt === 'c2c';
-  $('#ch-target-label').textContent = c2c ? '用户 openid' : '群 openid';
-  $('#ch-target-id').placeholder = c2c ? 'user_openid' : 'group_openid';
-  const h = $('#ch-target-type-hint');
-  if (h) h.textContent = targetTypeHint(b.dataset.tt);
-  $('#ch-target-type').classList.remove('guide-pulse');
-});
 $('#g-save').addEventListener('click', saveGroup);
-
-// QQ 助手：获取 openid / 扫码创建机器人
-$('#ch-target-fetch').addEventListener('click', startQQDiscover);
-$('#ch-target-type-fetch').addEventListener('click', startQQDiscover);
-$('#ch-qr-create').addEventListener('click', startQQQR);
-$('#qq-disc-cancel').addEventListener('click', () => {
-  const wasRunning = !!qqAux.discoverId;
-  dismissQQAux(true);
-  if (wasRunning) toast('已取消');
-});
-$('#qq-disc-retry').addEventListener('click', startQQDiscover);
-$('#qq-qr-close').addEventListener('click', () => dismissQQAux(true));
-$('#qq-qr-retry').addEventListener('click', startQQQR);
-$('#qq-mask').addEventListener('click', () => dismissQQAux(true));
 
 $('#pw-save').addEventListener('click', async () => {
   const oldPw = $('#pw-old').value, n1 = $('#pw-new').value, n2 = $('#pw-new2').value;

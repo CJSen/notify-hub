@@ -2,11 +2,6 @@ package model
 
 import "time"
 
-// 通道类型
-const (
-	TypeQQBot = "qq_bot"
-)
-
 // 消息 kind
 const (
 	KindNotify      = "notify"

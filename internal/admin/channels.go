@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"notifyhub/internal/model"
+	"notifyhub/internal/provider/contract"
 	"notifyhub/internal/store"
 )
 
@@ -20,28 +21,28 @@ var secretKeys = map[string]bool{
 }
 
 type channelView struct {
-	ID              string           `json:"id"`
-	Name            string           `json:"name"`
-	Type            string           `json:"type"`
-	Enabled         bool             `json:"enabled"`
-	Status          string           `json:"status"`
-	State           string           `json:"state"`
-	TimeoutMS       int              `json:"timeout_ms"`
-	LastOKAt        int64            `json:"last_ok_at"`
-	LastError       string           `json:"last_error"`
-	LastErrorAt     int64            `json:"last_error_at"`
-	ProbeLastAt     int64            `json:"probe_last_at"`
-	ProbeLastStatus string           `json:"probe_last_status"`
-	CreatedAt       int64            `json:"created_at"`
-	Groups          []store.GroupRef `json:"groups"`
-	IsFallback      bool             `json:"is_fallback"`
+	ID              string            `json:"id"`
+	Name            string            `json:"name"`
+	Type            string            `json:"type"`
+	Enabled         bool              `json:"enabled"`
+	Status          string            `json:"status"`
+	State           string            `json:"state"`
+	TimeoutMS       int               `json:"timeout_ms"`
+	LastOKAt        int64             `json:"last_ok_at"`
+	LastError       string            `json:"last_error"`
+	LastErrorAt     int64             `json:"last_error_at"`
+	ProbeLastAt     int64             `json:"probe_last_at"`
+	ProbeLastStatus string            `json:"probe_last_status"`
+	CreatedAt       int64             `json:"created_at"`
+	Groups          []store.GroupRef  `json:"groups"`
+	IsFallback      bool              `json:"is_fallback"`
 	Config          map[string]string `json:"config"`
-	HasSecret       map[string]bool  `json:"has_secret"`
-	RatePerMin      float64          `json:"rate_per_min"`
-	RateLimit       float64          `json:"rate_limit"`
-	MaxChars        int              `json:"max_chars"`
-	Success7d       int              `json:"success_7d"`
-	Failed7d        int              `json:"failed_7d"`
+	HasSecret       map[string]bool   `json:"has_secret"`
+	RatePerMin      float64           `json:"rate_per_min"`
+	RateLimit       float64           `json:"rate_limit"`
+	MaxChars        int               `json:"max_chars"`
+	Success7d       int               `json:"success_7d"`
+	Failed7d        int               `json:"failed_7d"`
 }
 
 func (s *Server) decryptConfig(c model.Channel) (map[string]string, error) {
@@ -160,9 +161,7 @@ func (s *Server) handleChannelCreate(w http.ResponseWriter, r *http.Request, _ s
 		return
 	}
 	cfg := normalizeConfig(b.Config)
-	if cfg["target_type"] == "" {
-		cfg["target_type"] = "group"
-	}
+	s.applyConfigDefaults(b.Type, cfg)
 	applyRate(cfg, b.RatePerMin, sender.Rate().PerMinute)
 	if err := sender.Validate(cfg); err != nil {
 		s.fail(w, 400, "参数校验失败："+err.Error())
@@ -247,9 +246,7 @@ func (s *Server) handleChannelUpdate(w http.ResponseWriter, r *http.Request, _ s
 		return
 	}
 	merged := mergeConfig(oldCfg, b.Config)
-	if merged["target_type"] == "" {
-		merged["target_type"] = "group"
-	}
+	s.applyConfigDefaults(b.Type, merged)
 	applyRate(merged, b.RatePerMin, sender.Rate().PerMinute)
 	if err := sender.Validate(merged); err != nil {
 		s.fail(w, 400, "参数校验失败："+err.Error())
@@ -397,6 +394,24 @@ func (s *Server) nameTaken(w http.ResponseWriter, r *http.Request, name string) 
 	}
 	label := map[string]string{"channel": "通道", "group": "分组"}[kind]
 	s.fail(w, 409, fmt.Sprintf("名称已被%s %s 占用", label, owner))
+}
+
+// applyConfigDefaults 由 Provider 自己声明配置默认值（contract.ConfigDefaulter），
+// 公共通道逻辑不再为任何具体平台写死字段。
+func (s *Server) applyConfigDefaults(channelType string, cfg map[string]string) {
+	p, ok := s.providers.Sender(channelType)
+	if !ok {
+		return
+	}
+	d, ok := p.(contract.ConfigDefaulter)
+	if !ok {
+		return
+	}
+	for k, v := range d.DefaultConfig() {
+		if strings.TrimSpace(cfg[k]) == "" {
+			cfg[k] = v
+		}
+	}
 }
 
 func normalizeConfig(in map[string]string) map[string]string {

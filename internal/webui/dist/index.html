@@ -13,123 +13,17 @@
 <!-- 遮罩 -->
 <div class="scrim" id="scrim" data-close></div>
 
-<!-- 抽屉：通道（本期仅 QQ 官方机器人） -->
-<div class="drawer drawer--wide" id="dw-channel" role="dialog" aria-modal="true" aria-labelledby="dw-channel-t">
-  <div class="drawer-head">
-    <div style="flex:1">
-      <h2 id="dw-channel-t">新增通道</h2>
-      <p>本期仅接入 QQ 官方机器人，保存前会自动校验必填参数。</p>
-    </div>
-    <button class="icon-btn" data-close aria-label="关闭"><svg><use href="/assets/icons.svg#i-x"/></svg></button>
+<!-- 弹窗：选择渠道平台（每个平台有自己的管理页面） -->
+<div class="modal" id="md-pick-provider" role="dialog" aria-modal="true" aria-labelledby="md-pick-t">
+  <div class="modal-head">
+    <h2 id="md-pick-t">选择渠道平台</h2>
+    <p>各平台有独立的管理页面，配置与绑定流程由插件自己负责。</p>
   </div>
-  <div class="drawer-body">
-    <div class="form-grid">
-      <div class="form-grid c2">
-        <div class="f">
-          <label for="ch-name">通道名称 <span class="req">*</span></label>
-          <input class="input" id="ch-name" autocomplete="off" maxlength="64" placeholder="qq-main">
-          <span class="hint" id="ch-name-hint">1–64 字符，与分组名共用命名空间，全局唯一。</span>
-        </div>
-        <div class="f">
-          <label for="ch-type">平台 <span class="req">*</span></label>
-          <select class="select" id="ch-type">
-            <option value="qq_bot">QQ · 官方机器人</option>
-          </select>
-          <span class="hint">其余 7 个平台在后续版本接入。</span>
-        </div>
-      </div>
-
-      <div class="f">
-        <span class="f-label">所属分组 <span class="tag">可选 · 多选</span></span>
-        <div class="chips" id="ch-groups"></div>
-        <span class="hint">选中后调用方把 <span class="mono" style="font-size:10.5px">target</span> 写成组名即可一次送达组内所有通道。</span>
-      </div>
-
-      <div class="notice notice--err" id="ch-get-guide" style="display:none;margin-bottom:14px;border-left:3px solid var(--err)">
-        <svg><use href="/assets/icons.svg#i-zap"/></svg>
-        <div><b>机器人已创建，AppID / AppSecret 已回填。</b>请先选择<b>群聊</b>或<b>单聊</b>，再点「获取 openid」，按弹窗提示发一句话即可完成绑定。</div>
-      </div>
-
-      <div class="form-grid c2">
-        <div class="f">
-          <label for="ch-appid">AppID <span class="req">*</span></label>
-          <input class="input mono" id="ch-appid" placeholder="1020xxxxx" autocomplete="off" spellcheck="false" style="font-size:12px">
-          <div class="inline" style="gap:6px;margin-top:6px">
-            <button class="btn btn-line btn-sm" id="ch-qr-create" type="button">扫码创建机器人</button>
-          </div>
-          <span class="hint">手机 QQ 扫码可自动创建机器人，并回填 AppID / AppSecret。</span>
-        </div>
-        <div class="f">
-          <label for="ch-secret">AppSecret <span class="req">*</span></label>
-          <div class="input-group">
-            <input class="input mono" id="ch-secret" type="password" autocomplete="new-password" spellcheck="false" style="font-size:12px" placeholder="留空表示不修改">
-            <button class="addon-btn" id="ch-secret-eye" type="button" data-reveal-el="ch-secret" title="显示 AppSecret" aria-label="显示 AppSecret" aria-pressed="false"><svg><use href="/assets/icons.svg#i-eye"/></svg></button>
-          </div>
-          <span class="hint" id="ch-secret-hint">AES-256-GCM 加密存储，保存后不可回读。</span>
-        </div>
-      </div>
-
-      <div class="form-grid c2">
-        <div class="f">
-          <span class="f-label">目标类型 <span class="req">*</span></span>
-          <div class="seg seg--lg" style="width:100%;justify-content:stretch" id="ch-target-type">
-            <button type="button" data-tt="group" class="on" style="flex:1">群聊</button>
-            <button type="button" data-tt="c2c" style="flex:1">单聊</button>
-          </div>
-          <div class="inline" style="gap:6px;margin-top:6px">
-            <button class="btn btn-line btn-sm" id="ch-target-type-fetch" type="button">获取 openid</button>
-          </div>
-          <span class="hint" id="ch-target-type-hint">选择类型后点「获取 openid」，在群里 @机器人 发一句话即可自动填入。</span>
-        </div>
-        <div class="f">
-          <label for="ch-target-id"><span id="ch-target-label">群 openid</span> <span class="req">*</span></label>
-          <div class="input-group">
-            <input class="input mono" id="ch-target-id" placeholder="group_openid" autocomplete="off" spellcheck="false" style="font-size:12px">
-            <button class="addon-btn" id="ch-target-fetch" type="button" title="通过一条消息自动获取 openid" aria-label="获取 openid" style="width:52px;font-size:11.5px;color:var(--ink-2)">获取</button>
-          </div>
-          <span class="hint">机器人需已被拉入群 / 已加好友；也可直接从 QQ 侧复制粘贴。</span>
-        </div>
-      </div>
-
-      <div class="form-grid c2">
-        <div class="f">
-          <label for="ch-timeout">单次超时</label>
-          <div class="input-group">
-            <input class="input num" id="ch-timeout" value="5" min="1" max="60">
-            <span class="addon">秒</span>
-          </div>
-          <span class="hint">留空或 0 表示沿用全局设置。</span>
-        </div>
-        <div class="f">
-          <label for="ch-rate">本地令牌桶速率</label>
-          <div class="input-group">
-            <input class="input num" id="ch-rate" value="16" min="0" step="0.1">
-            <span class="addon">条 / 分</span>
-          </div>
-          <span class="hint" id="ch-rate-hint">平台上限 20 条/分，只能调低。</span>
-        </div>
-      </div>
-
-      <div class="f" style="margin-top:6px;padding-top:16px;border-top:1px solid var(--line-2)">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-          <span class="f-label">调用示例</span>
-          <button class="btn btn-quiet btn-sm" data-copy-el="ch-curl"><svg><use href="/assets/icons.svg#i-copy"/></svg>复制 curl</button>
-        </div>
-        <div class="code" id="ch-curl" style="font-size:10.5px;line-height:1.7"></div>
-        <span class="hint">把 <span class="mono" style="font-size:10.5px">$NH_TOKEN</span> 换成 Token 页的值；返回 <span class="mono" style="font-size:10.5px">errcode=0</span> 即送达成功。</span>
-      </div>
-
-      <label class="check" style="margin-top:2px">
-        <input type="checkbox" id="ch-enabled" checked>
-        <span>启用该通道<p class="hint" style="margin-top:1px">关闭后仍保留配置，调用时记 <span class="mono" style="font-size:11px">skipped</span>，不计为失败。</p></span>
-      </label>
-    </div>
+  <div class="modal-body">
+    <div class="prov-pick" id="prov-pick"></div>
   </div>
-  <div class="drawer-foot">
+  <div class="modal-foot">
     <button class="btn btn-quiet" data-close>取消</button>
-    <div class="spacer"></div>
-    <button class="btn btn-line" id="ch-test">保存并测试</button>
-    <button class="btn btn-primary" id="ch-save">保存通道</button>
   </div>
 </div>
 
@@ -271,44 +165,6 @@
   <div class="modal-foot">
     <button class="btn btn-quiet" data-close>取消</button>
     <button class="btn btn-primary" id="pw-save">保存新密码</button>
-  </div>
-</div>
-
-<!-- 弹层：获取 QQ openid（临时 WS 会话） -->
-<div class="qq-mask" id="qq-mask"></div>
-<div class="qq-modal" id="qq-discover" role="dialog" aria-modal="true" aria-labelledby="qq-disc-t">
-  <div class="modal-head">
-    <h2 id="qq-disc-t">正在等待消息…</h2>
-    <p id="qq-disc-sub">请私聊机器人发一句话；或在群里 @机器人 发一句话。</p>
-  </div>
-  <div class="modal-body">
-    <div class="notice notice--plain" style="margin-bottom:10px"><div id="qq-disc-status">正在连接 QQ 网关…</div></div>
-    <span class="hint" id="qq-disc-hint">拿到 openid 后会自动填入表单，临时连接随即关闭；120 秒内没有消息会自动结束。</span>
-  </div>
-  <div class="modal-foot">
-    <button class="btn btn-quiet" id="qq-disc-cancel" type="button">取消</button>
-    <div class="spacer"></div>
-    <button class="btn btn-line" id="qq-disc-retry" type="button" style="display:none">重新获取</button>
-  </div>
-</div>
-
-<!-- 弹层：扫码创建机器人 -->
-<div class="qq-modal" id="qq-qr" role="dialog" aria-modal="true" aria-labelledby="qq-qr-t">
-  <div class="modal-head">
-    <h2 id="qq-qr-t">扫码创建机器人</h2>
-    <p>用手机 QQ 扫码并按提示完成创建与授权，成功后自动回填 AppID 与 AppSecret。</p>
-  </div>
-  <div class="modal-body">
-    <div class="qq-qr"><img id="qq-qr-img" alt="机器人创建二维码" width="200" height="200"></div>
-    <div class="inline" style="gap:8px;margin-top:10px;align-items:center">
-      <span class="st st--info"><i></i><span id="qq-qr-state">正在生成二维码…</span></span>
-    </div>
-    <span class="hint" style="display:block;margin-top:8px">二维码 10 分钟内有效，过期后可点「重新获取」。</span>
-  </div>
-  <div class="modal-foot">
-    <button class="btn btn-quiet" id="qq-qr-retry" type="button" style="display:none">重新获取</button>
-    <div class="spacer"></div>
-    <button class="btn btn-line" id="qq-qr-close" type="button">关闭</button>
   </div>
 </div>
 

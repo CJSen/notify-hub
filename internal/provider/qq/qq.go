@@ -51,8 +51,8 @@ type apiEntry struct {
 	api        openapi.OpenAPI
 }
 
-// New 创建适配器。botgo 的 HTTP 客户端由 SDK 自持，不接受外部注入。
-func New() *QQ { return &QQ{apis: map[string]*apiEntry{}} }
+// NewSender 创建发送适配器。botgo 的 HTTP 客户端由 SDK 自持，不接受外部注入。
+func NewSender() *QQ { return &QQ{apis: map[string]*apiEntry{}} }
 
 // api 取（必要时创建）该 app_id 的 OpenAPI 实例：secret 不变则复用，变了重建并覆盖。
 func (q *QQ) api(appID, secret string) openapi.OpenAPI {
@@ -69,7 +69,7 @@ func (q *QQ) api(appID, secret string) openapi.OpenAPI {
 	return api
 }
 
-func (q *QQ) Type() string       { return "qq_bot" }
+func (q *QQ) Type() string       { return ChannelType }
 func (q *QQ) MaxChars() int      { return maxChars }
 func (q *QQ) Rate() adapter.Rate { return adapter.Rate{PerMinute: ratePM} }
 
