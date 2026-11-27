@@ -33,12 +33,16 @@ import (
 	"notifyhub/internal/logx"
 	"notifyhub/internal/model"
 	"notifyhub/internal/probe"
+	"notifyhub/internal/qbot"
+	"notifyhub/internal/qqbind"
+	"notifyhub/internal/qqdisc"
 	"notifyhub/internal/secret"
 	"notifyhub/internal/store"
 	"notifyhub/internal/webui"
 )
 
 func main() {
+	qbot.Quiet() // botgo 默认会把每次 HTTP 请求/响应体打到 stdout，先降噪
 	args := os.Args[1:]
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		runServe(args)
@@ -150,7 +154,7 @@ func boot(withEngine bool) *app {
 		fatal("加载主密钥失败", err)
 	}
 	a := &app{cfg: cfg, st: st, kr: kr, http: newHTTPClient()}
-	a.reg = newRegistry(a.http)
+	a.reg = newRegistry()
 	if withEngine {
 		eng, err := engine.New(st, kr, logx.New("info"), a.reg, a.http)
 		if err != nil {
@@ -204,16 +208,9 @@ func newToken() (string, error) {
 	return "nh_" + base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-func newRegistry(hc *http.Client) *adapter.Registry {
+func newRegistry() *adapter.Registry {
 	reg := adapter.NewRegistry()
-	var opts []qq.Option
-	if v := os.Getenv("NH_QQ_TOKEN_URL"); v != "" {
-		opts = append(opts, qq.WithTokenURL(v))
-	}
-	if v := os.Getenv("NH_QQ_API_BASE"); v != "" {
-		opts = append(opts, qq.WithAPIBase(v))
-	}
-	reg.Register(qq.New(hc, opts...))
+	reg.Register(qq.New())
 	return reg
 }
 
@@ -246,7 +243,10 @@ func runServe(args []string) {
 
 	logger := logx.New("info")
 	probeRunner := probe.New(a.eng, a.st, logger)
-	adminSrv := admin.New(a.st, a.eng, a.kr, logger, probeRunner, cfg.DataDir, api.Version, cfg.TrustProxy)
+	discMgr := qqdisc.New()
+	bindMgr := qqbind.New(a.http)
+	adminSrv := admin.New(a.st, a.eng, a.kr, logger, probeRunner, discMgr, bindMgr,
+		cfg.DataDir, api.Version, cfg.TrustProxy)
 
 	// 首次使用 WebUI 需要一次性 Setup Token（BR-10-02）。
 	bootCtx := context.Background()

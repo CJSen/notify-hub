@@ -21,6 +21,8 @@ import (
 	"notifyhub/internal/engine"
 	"notifyhub/internal/model"
 	"notifyhub/internal/probe"
+	"notifyhub/internal/qqbind"
+	"notifyhub/internal/qqdisc"
 	"notifyhub/internal/secret"
 	"notifyhub/internal/store"
 )
@@ -41,6 +43,8 @@ type Server struct {
 	kr       *secret.Keyring
 	log      *slog.Logger
 	probe    *probe.Runner
+	disc     *qqdisc.Manager
+	bind     *qqbind.Manager
 	dataDir  string
 	version  string
 	started  time.Time
@@ -56,9 +60,17 @@ type loginEntry struct {
 	lockTill time.Time
 }
 
-func New(st *store.Store, eng *engine.Engine, kr *secret.Keyring, log *slog.Logger, pr *probe.Runner, dataDir, version string, trustForward bool) *Server {
+func New(st *store.Store, eng *engine.Engine, kr *secret.Keyring, log *slog.Logger, pr *probe.Runner,
+	disc *qqdisc.Manager, bind *qqbind.Manager, dataDir, version string, trustForward bool) *Server {
+	if disc == nil {
+		disc = qqdisc.New()
+	}
+	if bind == nil {
+		bind = qqbind.New(nil)
+	}
 	return &Server{
-		st: st, eng: eng, kr: kr, log: log, probe: pr, dataDir: dataDir, version: version,
+		st: st, eng: eng, kr: kr, log: log, probe: pr, disc: disc, bind: bind,
+		dataDir: dataDir, version: version,
 		started: time.Now(), trustFwd: trustForward, login: map[string]*loginEntry{},
 	}
 }
@@ -107,6 +119,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /admin/api/token/reveal", s.authed(s.handleTokenReveal))
 	mux.HandleFunc("POST /admin/api/token/reset", s.authed(s.handleTokenReset))
 	mux.HandleFunc("GET /admin/api/audit", s.authed(s.handleAuditList))
+
+	// QQ 辅助能力：临时 WS 取 openid / 扫码创建机器人
+	mux.HandleFunc("POST /admin/api/qq/discover/start", s.authed(s.handleQQDiscoverStart))
+	mux.HandleFunc("GET /admin/api/qq/discover/{id}", s.authed(s.handleQQDiscoverGet))
+	mux.HandleFunc("POST /admin/api/qq/discover/{id}/cancel", s.authed(s.handleQQDiscoverCancel))
+	mux.HandleFunc("POST /admin/api/qq/qr/start", s.authed(s.handleQQQRStart))
+	mux.HandleFunc("GET /admin/api/qq/qr/poll", s.authed(s.handleQQQRPoll))
+	mux.HandleFunc("POST /admin/api/qq/qr/cancel", s.authed(s.handleQQQRCancel))
 
 	mux.HandleFunc("/admin/api/", func(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, http.StatusNotFound, "接口不存在")
