@@ -242,6 +242,24 @@ func TestDiscoverTimeout(t *testing.T) {
 	close(block)
 }
 
+// TestSilentGatewayNoPanic 回归：网关发 hello 后长期静默（不回 ACK、不发数据）。
+// 旧实现靠"读超时后 continue 重读"驱动心跳，gorilla 会把超时错误永久缓存并重放，
+// 忙循环到 1000 次触发 panic；新实现心跳走独立写协程，读循环遇错即退，不会 panic。
+func TestSilentGatewayNoPanic(t *testing.T) {
+	m, _ := fakeGateway(t, func(conn *websocket.Conn) {
+		hello(conn, 5) // 5ms 心跳：让读超时/心跳在测试窗口内反复发生
+		readIdentify(t, conn)
+		time.Sleep(400 * time.Millisecond) // 之后全程静默
+	})
+	m.SetTimeout(120 * time.Millisecond)
+
+	id, err := m.Start(context.Background(), "app-silent", "sec-silent", "group", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitStatus(t, m, id, StatusTimeout)
+}
+
 func TestStartValidation(t *testing.T) {
 	m := New()
 	if _, err := m.Start(context.Background(), "", "s", "group", ""); !errors.Is(err, ErrInvalid) {

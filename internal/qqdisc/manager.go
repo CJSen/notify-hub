@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"strings"
 	"sync"
 	"time"
@@ -219,31 +218,30 @@ func (m *Manager) run(ctx context.Context, s *session, appID, secret string) {
 	}()
 
 	var (
-		hbInterval time.Duration
-		nextHB     time.Time
-		readErr    error
+		writeMu sync.Mutex // gorilla Conn 只允许一个并发写者，Identify/心跳共用
+		readErr error
 		// 命中结果与鉴权失败原因，都在关连接之后再落终态
 		foundOpenID string
 		foundType   string
 		authFailed  bool
 	)
 
+	// 心跳独立协程：按网关给定间隔定时写 op1。
+	// gorilla 的 ReadMessage 一旦返回错误即为永久错误（后续调用只会重放同一错误，
+	// 并在累计 1000 次后 panic），因此绝不能靠"读超时后 continue 重读"来驱动心跳；
+	// 读循环只读、遇错即退，连接保活交给这里的写协程，ctx 结束由上方 goroutine 关闭连接唤醒读。
+	write := func(v any) error {
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		return conn.WriteJSON(v)
+	}
+	heartbeatDone := make(chan struct{})
+	defer close(heartbeatDone)
+
 loop:
 	for {
-		if !nextHB.IsZero() {
-			_ = conn.SetReadDeadline(nextHB)
-		}
 		_, raw, err := conn.ReadMessage()
 		if err != nil {
-			var ne net.Error
-			if !nextHB.IsZero() && errors.As(err, &ne) && ne.Timeout() {
-				if werr := conn.WriteJSON(map[string]any{"op": opHeartbeat, "d": nil}); werr != nil {
-					readErr = werr
-					break loop
-				}
-				nextHB = time.Now().Add(hbInterval)
-				continue
-			}
 			readErr = err
 			break loop
 		}
@@ -259,15 +257,28 @@ loop:
 				HeartbeatInterval int `json:"heartbeat_interval"`
 			}
 			_ = json.Unmarshal(p.Data, &hello)
-			if err := conn.WriteJSON(identifyPayload(accessToken)); err != nil {
+			if err := write(identifyPayload(accessToken)); err != nil {
 				readErr = err
 				break loop
 			}
-			hbInterval = time.Duration(hello.HeartbeatInterval) * time.Millisecond
+			hbInterval := time.Duration(hello.HeartbeatInterval) * time.Millisecond
 			if hbInterval <= 0 {
 				hbInterval = 30 * time.Second
 			}
-			nextHB = time.Now().Add(hbInterval)
+			go func() {
+				t := time.NewTicker(hbInterval)
+				defer t.Stop()
+				for {
+					select {
+					case <-heartbeatDone:
+						return
+					case <-t.C:
+						if err := write(map[string]any{"op": opHeartbeat, "d": nil}); err != nil {
+							return
+						}
+					}
+				}
+			}()
 		case opHeartbeatAck:
 			continue
 		case opDispatch:
