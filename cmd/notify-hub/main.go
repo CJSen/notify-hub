@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -103,6 +104,9 @@ type app struct {
 	env     *contract.Env      // 注入给 Provider 的公共依赖
 	eng     *engine.Engine
 	http    *http.Client
+	// initOnce 保证 Provider.Init 只执行一次：serve 路径在 AdminKit 注入后调用，
+	// CLI 路径在 boot 内调用，两条路径不会重复初始化。
+	initOnce sync.Once
 }
 
 var netDialer = &net.Dialer{Timeout: 3 * time.Second, KeepAlive: 30 * time.Second}
@@ -167,13 +171,16 @@ func boot(withEngine bool) *app {
 		fatal("注册 Provider 失败", err)
 	}
 	a.senders = buildSenders(a.reg)
-	a.initProviders(context.Background())
 	if withEngine {
 		eng, err := engine.New(st, kr, logx.New("info"), a.senders, a.http)
 		if err != nil {
 			fatal("加载配置快照失败", err)
 		}
 		a.eng = eng
+	} else {
+		// CLI 子命令不创建管理端，AdminKit 保持零值；initProviders 因此延迟到
+		// serve 路径注入 Admin 后再执行，避免插件在 Init 里拿到空 Admin。
+		a.initProviders(context.Background())
 	}
 	return a
 }
@@ -192,11 +199,20 @@ func buildSenders(reg *registry.Registry) *adapter.Registry {
 }
 
 func (a *app) initProviders(ctx context.Context) {
-	for _, p := range a.reg.All() {
-		if err := p.Init(ctx); err != nil {
-			fatal("初始化 Provider "+p.Name()+" 失败", err)
+	a.initOnce.Do(func() {
+		for _, p := range a.reg.All() {
+			// serve 路径（a.eng != nil）必须先注入 AdminKit 再 Init；
+			// 顺序被改错时在启动期报错，而不是等管理请求进来才 nil panic。
+			if a.eng != nil && !a.env.Admin.Ready() {
+				if _, ok := p.(contract.AdminProvider); ok {
+					fatal("Provider "+p.Name()+" 需要 AdminKit，但 Init 早于注入执行", nil)
+				}
+			}
+			if err := p.Init(ctx); err != nil {
+				fatal("初始化 Provider "+p.Name()+" 失败", err)
+			}
 		}
-	}
+	})
 }
 
 func (a *app) closeProviders() {
@@ -281,9 +297,12 @@ func runServe(args []string) {
 	probeRunner := probe.New(a.eng, a.st, logger)
 	adminSrv := admin.New(a.st, a.eng, a.kr, logger, probeRunner, a.reg,
 		cfg.DataDir, api.Version, cfg.TrustProxy)
-	// 插件继承统一的认证与审计能力，然后自动挂载各自的管理 API。
+	// 插件继承统一的认证与审计能力；AdminKit 必须先注入再执行 Init。
 	a.env.Admin = adminSrv.Kit()
-	adminSrv.MountProviders()
+	a.initProviders(context.Background())
+	if err := adminSrv.MountProviders(); err != nil {
+		fatal("挂载 Provider 管理路由失败", err)
+	}
 
 	// 首次使用 WebUI 需要一次性 Setup Token（BR-10-02）。
 	bootCtx := context.Background()

@@ -66,6 +66,10 @@ type ConfigDefaulter interface {
 }
 
 // Router 抽象出主程序使用的 HTTP 路由能力（http.ServeMux）。
+//
+// pattern 必须显式带 HTTP 方法，形如 "GET /discover/{id}"。
+// 不带方法的路由会被主程序拒绝并导致启动失败：省略方法在 ServeMux 中等于
+// 不限制方法，会让状态变更接口被 GET 触发。
 type Router interface {
 	HandleFunc(pattern string, h http.HandlerFunc)
 }
@@ -82,6 +86,13 @@ type AdminKit struct {
 	ClientIP   func(r *http.Request) string
 }
 
+// Ready 报告 AdminKit 的核心能力是否已全部注入。
+// 主程序用它做启动期断言，避免插件在 Init 阶段拿到半初始化的管理端。
+func (k AdminKit) Ready() bool {
+	return k.Guard != nil && k.OK != nil && k.Fail != nil &&
+		k.DecodeJSON != nil && k.Audit != nil && k.ClientIP != nil
+}
+
 // Env 是主程序注入给 Provider 的全部公共依赖。
 // Provider 不自行创建数据库连接、不自行读取主密钥。
 type Env struct {
@@ -91,7 +102,9 @@ type Env struct {
 	Log     *slog.Logger
 	DataDir string
 	Version string
-	// Admin 在 Provider 构造时可能为零值（主程序尚未建好管理端），
-	// 只在处理管理请求时使用。
+	// Admin 由主程序在 Provider 构造完成之后、Init 之前注入（serve 路径）。
+	// 依赖方向是 admin → engine → senders → provider，无法在构造期就绪，
+	// 因此 New / 字段初始化阶段不得访问 Admin；Init 及之后可安全使用。
+	// CLI 子命令不创建管理端，Admin 保持零值，插件不应假设其可用。
 	Admin AdminKit
 }

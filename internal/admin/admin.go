@@ -9,6 +9,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -162,27 +164,33 @@ func (s *Server) handleAuth(pattern string, h func(http.ResponseWriter, *http.Re
 //	/admin/api/<name>/*（短前缀，兼容旧版前端与脚本）
 //
 // 两者都经过统一的会话 + CSRF 校验。必须在 Registry 填充完成后调用一次。
-func (s *Server) MountProviders() {
+// 任一插件声明了非法路由（例如缺少 HTTP 方法）都返回 error，由调用方中止启动。
+func (s *Server) MountProviders() error {
 	s.build()
+	var errs []error
 	for _, p := range s.providers.All() {
 		ap, ok := p.(contract.AdminProvider)
 		if !ok {
 			continue
 		}
-		ap.RegisterRoutes(&providerRouter{s: s, name: p.Name()})
+		ap.RegisterRoutes(&providerRouter{s: s, name: p.Name(), errs: &errs})
 	}
+	return errors.Join(errs...)
 }
 
 // providerRouter 把插件声明的相对路由展开到两个命名空间。
 type providerRouter struct {
 	s    *Server
 	name string
+	errs *[]error
 }
 
 func (r *providerRouter) HandleFunc(pattern string, h http.HandlerFunc) {
 	method, rel, ok := splitRoute(pattern)
 	if !ok {
-		r.s.log.Error("插件路由格式非法，已忽略", "provider", r.name, "pattern", pattern)
+		*r.errs = append(*r.errs, fmt.Errorf(
+			"provider %s: 路由 %q 非法，必须显式带 HTTP 方法（如 \"POST /discover/start\"）",
+			r.name, pattern))
 		return
 	}
 	wrapped := r.s.authed(func(w http.ResponseWriter, req *http.Request, _ store.Session) {
@@ -202,22 +210,20 @@ func (r *providerRouter) HandleFunc(pattern string, h http.HandlerFunc) {
 }
 
 // splitRoute 拆出 "GET /discover/{id}" 的方法与相对路径。
+// 方法必须显式给出：ServeMux 把 " /path" 解析为空方法，等于不限制方法，
+// 会让状态变更接口被任意 HTTP 方法命中，因此在注册期直接拒绝。
 func splitRoute(pattern string) (method, rel string, ok bool) {
 	pattern = strings.TrimSpace(pattern)
 	if pattern == "" {
 		return "", "", false
 	}
-	if !strings.HasPrefix(pattern, "/") {
-		m, p, found := strings.Cut(pattern, " ")
-		if !found {
-			return "", "", false
-		}
-		method = strings.ToUpper(strings.TrimSpace(m))
-		rel = strings.TrimSpace(p)
-	} else {
-		rel = pattern
+	m, p, found := strings.Cut(pattern, " ")
+	if !found {
+		return "", "", false
 	}
-	if !strings.HasPrefix(rel, "/") {
+	method = strings.ToUpper(strings.TrimSpace(m))
+	rel = strings.TrimSpace(p)
+	if method == "" || !strings.HasPrefix(rel, "/") {
 		return "", "", false
 	}
 	return method, rel, true
