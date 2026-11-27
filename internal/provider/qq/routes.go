@@ -19,9 +19,12 @@ var webuiFS embed.FS
 //	POST   /admin/api/providers/qq/qr/start
 //	GET    /admin/api/providers/qq/qr/poll
 //	POST   /admin/api/providers/qq/qr/cancel
+//	POST   /admin/api/providers/qq/send-test
 //
 // 同时保留 /admin/api/qq/* 短前缀，兼容旧版前端与脚本。
 func (p *Plugin) RegisterRoutes(r contract.Router) {
+	r.HandleFunc("POST /send-test", p.handleSendTest)
+
 	r.HandleFunc("POST /discover/start", p.handleDiscoverStart)
 	r.HandleFunc("GET /discover/{id}", p.handleDiscoverGet)
 	r.HandleFunc("POST /discover/{id}/cancel", p.handleDiscoverCancel)

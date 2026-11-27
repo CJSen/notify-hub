@@ -161,7 +161,7 @@ function openForm(id) {
   openDrawer('dw-channel');
 }
 
-async function saveChannel() {
+async function saveChannel(testAfter) {
   const name = $('#pf-name').value.trim();
   const url = $('#pf-url').value.trim();
   if (!name) return toast('请填写通道名称', 'err');
@@ -173,12 +173,40 @@ async function saveChannel() {
     timeout_ms: (Number($('#pf-timeout').value) || 0) * 1000,
     enabled: $('#pf-enabled').checked,
   };
+  const btn = testAfter ? $('#pf-test') : $('#pf-save');
+  btn.disabled = true;
   try {
-    if (state.editing) await api(`/channels/${state.editing.id}`, { method: 'PUT', body });
-    else await api('/channels', { method: 'POST', body });
+    let id = state.editing ? state.editing.id : null;
+    if (id) await api(`/channels/${id}`, { method: 'PUT', body });
+    else { const r = await api('/channels', { method: 'POST', body }); id = r.id; }
     closeDrawers(); state.editing = null;
-    toast('通道已保存'); notifyHost(); await loadAll();
+    toast(testAfter ? '已保存，正在发送测试…' : '通道已保存');
+    notifyHost(); await loadAll();
+    if (testAfter) {
+      const r = await api(`/channels/${id}/test`, { method: 'POST' });
+      toast(r.errcode === 0 ? '测试消息已送达' : `测试失败：${r.errmsg}`, r.errcode === 0 ? 'ok' : 'err');
+    }
   } catch (e) { toast(e.message, 'err'); }
+  btn.disabled = false;
+}
+
+// 保存前试发：不落库，用当前表单里的地址直接投递一条。
+async function sendTest() {
+  const url = $('#pf-url').value.trim();
+  if (!url) return toast('请先填写 webhook_url', 'err');
+  const body = {
+    url,
+    text: `notify-hub 测试消息 · 示例渠道 · ${new Date().toLocaleString('zh-CN')}`,
+  };
+  const btn = $('#pf-send-test');
+  btn.disabled = true;
+  toast('正在试发…', 'warn');
+  try {
+    const r = await papi('/send-test', { method: 'POST', body });
+    if (r.ok) toast(`已送达${r.message_id ? `（message_id=${r.message_id}）` : ''}`);
+    else toast(`试发失败：${r.error}`, 'err');
+  } catch (e) { toast(e.message, 'err'); }
+  btn.disabled = false;
 }
 
 /* ---------------- 抽屉 ---------------- */
@@ -198,7 +226,9 @@ function closeDrawers() {
 
 $('#plg-refresh').addEventListener('click', () => { loadAll(); toast('已刷新'); });
 $('#plg-add').addEventListener('click', () => openForm(null));
-$('#pf-save').addEventListener('click', saveChannel);
+$('#pf-save').addEventListener('click', () => saveChannel(false));
+$('#pf-test').addEventListener('click', () => saveChannel(true));
+$('#pf-send-test').addEventListener('click', sendTest);
 
 $('#pf-probe').addEventListener('click', async (e) => {
   const url = $('#pf-url').value.trim();

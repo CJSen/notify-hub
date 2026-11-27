@@ -304,6 +304,33 @@ async function save(testAfter) {
   btn.disabled = false;
 }
 
+// 保存前试发：不落库，用当前表单里的凭据与目标直接投递一条。
+async function sendTest() {
+  const appID = $('#pf-appid').value.trim();
+  const secret = $('#pf-secret').value;
+  const targetID = $('#pf-target-id').value.trim();
+  if (!appID && !state.editing) return toast('请填写 AppID', 'err');
+  if (!secret && !state.editing) return toast('请填写 AppSecret', 'err');
+  if (!targetID) return toast('请填写 openid', 'err');
+  const body = {
+    app_id: appID,
+    app_secret: secret,
+    channel_id: state.editing ? state.editing.id : '',
+    target_type: currentTargetType(),
+    target_id: targetID,
+    text: `notify-hub 测试消息 · ${targetID} · ${new Date().toLocaleString('zh-CN')}`,
+  };
+  const btn = $('#pf-send-test');
+  btn.disabled = true;
+  toast('正在试发…', 'warn');
+  try {
+    const r = await papi('/send-test', { method: 'POST', body });
+    if (r.ok) toast(`已送达（message_id=${r.message_id || '—'}）`);
+    else toast(`试发失败：${r.error}`, 'err');
+  } catch (e) { toast(e.message, 'err'); }
+  btn.disabled = false;
+}
+
 /* ---------------- 扫码创建机器人 / 获取 openid ---------------- */
 
 // pendingId：扫码完成时后端顺手建的那条连接（用于让机器人上线）。
@@ -636,6 +663,7 @@ $('#pf-name').addEventListener('input', updateCurl);
 $('#pf-curl-copy').addEventListener('click', copyCurl);
 $('#pf-save').addEventListener('click', () => save(false));
 $('#pf-test').addEventListener('click', () => save(true));
+$('#pf-send-test').addEventListener('click', sendTest);
 $('#pf-secret-eye').addEventListener('click', () => setSecretVisible($('#pf-secret').type === 'password'));
 $('#pf-target-fetch').addEventListener('click', startDiscover);
 $('#pf-target-type').addEventListener('click', (e) => {

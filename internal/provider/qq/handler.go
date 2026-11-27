@@ -1,9 +1,12 @@
 package qq
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
+
+	"notifyhub/internal/adapter"
 )
 
 // QQ 平台专属管理接口：扫码创建机器人、临时 WS 取 openid。
@@ -15,6 +18,69 @@ type discoverStartReq struct {
 	AppSecret  string `json:"app_secret"`
 	TargetType string `json:"target_type"`
 	ChannelID  string `json:"channel_id"`
+}
+
+type sendTestReq struct {
+	AppID      string `json:"app_id"`
+	AppSecret  string `json:"app_secret"`
+	ChannelID  string `json:"channel_id"`
+	TargetType string `json:"target_type"`
+	TargetID   string `json:"target_id"`
+	Text       string `json:"text"`
+}
+
+// POST /send-test → 用当前表单里的配置直接发一条，用于保存前验证。
+// 走与正式投递完全相同的 Sender，因此错误分类与线上一致。
+// 编辑态留空 AppSecret 时，从已保存通道取回，避免把密钥回显到前端。
+func (p *Plugin) handleSendTest(w http.ResponseWriter, r *http.Request) {
+	kit := p.env.Admin
+	var b sendTestReq
+	if !kit.DecodeJSON(w, r, &b) {
+		kit.Fail(w, http.StatusBadRequest, "请求体不是合法 JSON")
+		return
+	}
+	appID := strings.TrimSpace(b.AppID)
+	secret := strings.TrimSpace(b.AppSecret)
+	targetID := strings.TrimSpace(b.TargetID)
+	if (appID == "" || secret == "") && strings.TrimSpace(b.ChannelID) != "" {
+		saved, err := p.channelConfig(r.Context(), strings.TrimSpace(b.ChannelID))
+		if err == nil {
+			if appID == "" {
+				appID = strings.TrimSpace(saved["app_id"])
+			}
+			if secret == "" {
+				secret = strings.TrimSpace(saved["app_secret"])
+			}
+		}
+	}
+	if appID == "" || secret == "" || targetID == "" {
+		kit.Fail(w, http.StatusBadRequest, "请先填写 AppID、AppSecret 和 openid")
+		return
+	}
+	cfg := map[string]string{
+		"app_id":      appID,
+		"app_secret":  secret,
+		"target_type": TargetTypeOrDefault(b.TargetType),
+		"target_id":   targetID,
+	}
+	text := strings.TrimSpace(b.Text)
+	if text == "" {
+		text = "notify-hub 测试消息 · QQ 机器人"
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), apiTimeout)
+	defer cancel()
+	res, err := p.sender.Send(ctx, cfg, adapter.Message{Content: text})
+	if err != nil {
+		kit.Audit(r.Context(), "webui", "qq.send.test", ChannelType, targetID, "", err.Error(), r)
+		kit.OK(w, map[string]any{
+			"ok": false, "error": err.Error(), "error_code": adapter.ErrorCode(err),
+		})
+		return
+	}
+	kit.Audit(r.Context(), "webui", "qq.send.test", ChannelType, targetID, "", "ok", r)
+	kit.OK(w, map[string]any{
+		"ok": true, "message_id": res.PlatformMsgID, "truncated": res.Truncated,
+	})
 }
 
 func (p *Plugin) handleDiscoverStart(w http.ResponseWriter, r *http.Request) {
