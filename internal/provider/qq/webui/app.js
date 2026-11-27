@@ -85,6 +85,12 @@ function targetTypeHint(tt) {
 /* ---------------- 启动 ---------------- */
 
 async function boot() {
+  // 被主控制台以 iframe 嵌入时，侧栏已提供导航，页内不再重复「返回控制台」
+  if (window.self !== window.top) {
+    document.body.classList.add('plg-embed');
+    const back = document.querySelector('.plg-back');
+    if (back) back.remove();
+  }
   try {
     state.me = await api('/me');
   } catch (_) {
@@ -113,6 +119,12 @@ async function loadAll() {
   } catch (e) {
     toast(e.message, 'err');
   }
+}
+
+// 被主控 iframe 嵌入时，增删改后通知外壳刷新侧栏计数（独立打开时无副作用）。
+function notifyHost() {
+  if (window.self === window.top) return;
+  try { window.parent.postMessage({ type: 'nh:meta-changed' }, location.origin); } catch (_) { /* ignore */ }
 }
 
 function openFromQuery() {
@@ -179,6 +191,7 @@ function bindRows() {
         await api(`/channels/${c.id}`, { method: 'DELETE' });
         toast('通道已删除');
         await loadAll();
+        notifyHost();
       });
   }));
   $$('[data-toggle]').forEach((el) => el.addEventListener('change', async () => {
@@ -186,6 +199,7 @@ function bindRows() {
       await api(`/channels/${el.dataset.toggle}/enabled`, { method: 'POST', body: { enabled: el.checked } });
       toast('已更新，2s 内生效');
       await loadAll();
+      notifyHost();
     } catch (e) { toast(e.message, 'err'); el.checked = !el.checked; }
   }));
 }
@@ -279,6 +293,7 @@ async function save(testAfter) {
     closeDrawers();
     toast(testAfter ? '已保存，正在发送测试…' : '通道已保存');
     await loadAll();
+    notifyHost();
     if (testAfter) {
       const r = await api(`/channels/${id}/test`, { method: 'POST' });
       toast(r.errcode === 0 ? '测试消息已送达' : `测试失败：${r.errmsg}`, r.errcode === 0 ? 'ok' : 'err');
