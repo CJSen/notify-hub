@@ -423,6 +423,9 @@ tr:hover .row-act .icon-btn,tr:focus-within .row-act .icon-btn{color:var(--ink-2
 #tbl-channels tbody tr[data-row]:hover{background:var(--surface-2)}
 #tbl-logs tbody tr{cursor:pointer}
 #tbl-logs tbody tr:hover{background:var(--surface-2)}
+/* 分组行整行可点开只读详情 */
+#g-rows tbody tr[data-row]{cursor:pointer}
+#g-rows tbody tr[data-row]:hover{background:var(--surface-2)}
 .trunc{display:block;max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-3);font-family:var(--mono);font-size:11px}
 
 /* ---------- 开关 ---------- */
@@ -633,7 +636,15 @@ tr:hover .row-act .icon-btn,tr:focus-within .row-act .icon-btn{color:var(--ink-2
 .drawer-body{overflow-x:hidden}
 .drawer .code{max-width:100%}
 /* curl 超宽时软换行，避免横向滚出可视区；复制取 textContent，换行不影响命令本身 */
-#ch-curl{white-space:pre-wrap;overflow-wrap:anywhere}
+#ch-curl,#g-curl{white-space:pre-wrap;overflow-wrap:anywhere}
+/* 分组抽屉只读明细：控件禁用但仍清晰可读，复制 curl 按钮照常可点 */
+#dw-group.ro .drawer-body input[disabled],
+#dw-group.ro .drawer-body select[disabled],
+#dw-group.ro .drawer-body textarea[disabled]{
+  color:var(--ink);-webkit-text-fill-color:var(--ink);opacity:1;cursor:default;
+  background:var(--surface-2);border-color:var(--line-2);
+}
+#dw-group.ro .drawer-body .check{cursor:default}
 .drawer-head{
   display:flex;align-items:flex-start;gap:12px;padding:18px 20px;
   border-bottom:1px solid var(--line-2);flex:none;

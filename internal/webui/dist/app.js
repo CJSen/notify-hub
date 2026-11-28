@@ -7,6 +7,12 @@ const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 // 裸 svg 会被当作 300×150 的替换元素，撑爆父级（曾导致侧边栏用户区变形）。
 const icon = (id, cls = '') => `<svg class="i${cls ? ' ' + cls : ''}" aria-hidden="true"><use href="/assets/icons.svg#${id}"/></svg>`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// 统一生成调用 curl：token 用占位符，避免把明文/摘要复制出去
+function notifyCurl(target) {
+  return `curl -X POST ${location.origin}/api/v1/notify \\\n  -H "Authorization: Bearer $NH_TOKEN" \\\n  -H "Content-Type: application/json" \\\n  -d '{"target":"${target}","title":"连通性测试","content":"来自 notify-hub 的测试消息 · ${target}"}'`;
+}
+// 把任意文本安全塞进 data-copy 属性：转义 HTML 特殊字符，换行用实体保留
+const copyAttr = (text) => esc(text).replace(/\n/g, '&#10;');
 
 const state = {
   me: null,
@@ -679,6 +685,7 @@ async function viewChannels(host) {
         <td>${rate === null ? '<span class="dim">—</span>' : `<div class="inline" style="gap:7px"><span class="num" style="font-size:11.5px;color:var(--ink-2)">${rate.toFixed(0)}%</span><span class="bar" style="width:44px"><i class="${rate >= 99 ? 'ok' : rate >= 90 ? 'warn' : 'err'}" style="width:${rate}%"></i></span></div>`}</td>
         <td>${c.last_error ? `<span class="trunc" title="${esc(c.last_error)}">${esc(c.last_error)}</span>` : '<span class="dim">—</span>'}</td>
         <td class="r"><div class="row-act">
+          <button class="icon-btn" title="复制调用 curl" data-copy="${copyAttr(notifyCurl(c.name))}">${icon('i-copy')}</button>
           <button class="icon-btn" title="测试发送" data-test="${c.id}">${icon('i-send')}</button>
           <button class="icon-btn" title="编辑" data-edit="${c.id}">${icon('i-edit')}</button>
           <button class="icon-btn" title="删除" data-del="${c.id}">${icon('i-trash')}</button></div></td>
@@ -770,7 +777,7 @@ async function viewGroups(host) {
           <div class="spacer"></div><span class="hint">一个通道可属于多个分组，无数量上限</span></div>
         <div class="tbl-wrap"><table class="tbl"><thead><tr>
           <th style="width:26%">分组</th><th style="width:14%">成员</th><th style="width:14%">启用成员</th>
-          <th style="width:16%">投递可用性</th><th style="width:20%">调用方式</th><th class="r"></th></tr></thead>
+          <th style="width:16%">投递可用性</th><th style="width:20%">调用方式(curl)</th><th class="r"></th></tr></thead>
           <tbody id="g-rows"></tbody></table></div>
         <div class="card-foot">分组无独立开关；要停用整组请逐个禁用通道，或临时把调用方 target 改为其他组。</div>
       </div>
@@ -786,7 +793,7 @@ async function viewGroups(host) {
 
   const render = (q = '') => {
     const list = gr.groups.filter((g) => !q || g.name.toLowerCase().includes(q));
-    $('#g-rows').innerHTML = list.length ? list.map((g) => `<tr>
+    $('#g-rows').innerHTML = list.length ? list.map((g) => `<tr data-row="${g.id}">
       <td><div class="name"><span class="tbadge" style="background:var(--surface-3)">组</span>
         <div><b>${esc(g.name)}</b><div style="font-size:11px;color:var(--ink-3)">${esc(g.description || '—')}</div></div></div></td>
       <td><div class="inline" style="gap:4px">${g.members.slice(0, 4).map((m) => typeBadge(m.type, true)).join('')}
@@ -794,12 +801,18 @@ async function viewGroups(host) {
       <td><div class="inline" style="gap:7px"><span class="num" style="font-size:12px">${g.enabled_count} / ${g.total}</span>
         <span class="bar" style="width:56px"><i class="${g.health === 'ok' ? 'ok' : g.health === 'warn' ? 'warn' : 'err'}" style="width:${g.total ? (g.enabled_count / g.total) * 100 : 0}%"></i></span></div></td>
       <td>${g.health === 'none' ? '<span class="st st--err"><i></i>不可投递</span>' : g.health === 'warn' ? '<span class="st st--warn"><i></i>存在异常通道</span>' : '<span class="st st--ok"><i></i>可投递</span>'}</td>
-      <td><span class="mono" style="font-size:11px;background:var(--surface-3);padding:2px 6px;border-radius:4px">"target": "${esc(g.name)}"</span></td>
+      <td><div class="inline" style="gap:6px"><span class="mono" style="font-size:11px;background:var(--surface-3);padding:2px 6px;border-radius:4px">"target": "${esc(g.name)}"</span>
+        <button class="icon-btn" title="复制调用 curl" data-copy="${copyAttr(notifyCurl(g.name))}">${icon('i-copy')}</button></div></td>
       <td class="r"><div class="row-act">
         <button class="icon-btn" title="编辑" data-gedit="${g.id}">${icon('i-edit')}</button>
         <button class="icon-btn" title="删除" data-gdel="${g.id}">${icon('i-trash')}</button></div></td>
     </tr>`).join('') : `<tr><td colspan="6"><div class="hint" style="padding:18px 0">还没有分组</div></td></tr>`;
     $$('[data-gedit]').forEach((b) => b.addEventListener('click', () => openGroup(b.dataset.gedit)));
+    // 整行非交互区域：打开只读详情（复用编辑分组抽屉，仅去掉可编辑能力）
+    $$('#g-rows tr[data-row]').forEach((tr) => tr.addEventListener('click', (e) => {
+      if (e.target.closest('button, a, input, select, label')) return;
+      if (gr.groups.find((x) => x.id === tr.dataset.row)) openGroup(tr.dataset.row, true);
+    }));
     $$('[data-gdel]').forEach((b) => b.addEventListener('click', () => {
       const g = gr.groups.find((x) => x.id === b.dataset.gdel);
       confirmDialog(`删除分组 ${g.name}？`, '仅删除成员关系，不会删除通道本身。', async () => {
@@ -813,13 +826,34 @@ async function viewGroups(host) {
   render();
 }
 
-function openGroup(id) {
+// 只读态：控件禁用、保存按钮隐藏、取消改「关闭」；复制 curl 仍可用
+function applyGroupReadonly(on) {
+  const dw = $('#dw-group');
+  dw.classList.toggle('ro', on);
+  $$('.drawer-body input, .drawer-body select, .drawer-body textarea', dw).forEach((el) => { el.disabled = on; });
+  $$('.drawer-foot .btn', dw).forEach((b) => {
+    if (b.hasAttribute('data-close')) { b.textContent = on ? '关闭' : '取消'; return; }
+    b.style.display = on ? 'none' : '';
+  });
+  const headP = dw.querySelector('.drawer-head p');
+  if (headP) {
+    headP.dataset.orig = headP.dataset.orig || headP.textContent;
+    headP.textContent = on ? '只读明细。需要修改请在分组列表中点「编辑」。' : headP.dataset.orig;
+  }
+}
+
+function openGroup(id, readonly = false) {
   const g = id ? state.groups.find((x) => x.id === id) : null;
+  if (id && !g) { toast('分组不存在', 'err'); return; }
   state.editingGroup = g;
-  $('#dw-group-t').textContent = g ? `编辑分组 · ${g.name}` : '新增分组';
+  $('#dw-group-t').textContent = readonly && g ? `分组详情 · ${g.name}` : (g ? `编辑分组 · ${g.name}` : '新增分组');
   $('#g-name').value = g ? g.name : '';
   $('#g-desc').value = g ? g.description : '';
   $('#g-search').value = '';
+  // 调用示例跟随组名：新增时用占位名，编辑/只读时用真实组名
+  const curl = notifyCurl(g ? g.name : 'ops');
+  $('#g-curl').textContent = curl;
+  $('#g-curl-copy').dataset.copy = curl;
   const draw = (q = '') => {
     const list = state.channels.filter((c) => !q || c.name.toLowerCase().includes(q));
     $('#g-members').innerHTML = list.length ? list.map((c) => {
@@ -837,10 +871,12 @@ function openGroup(id) {
   };
   draw();
   $('#g-search').oninput = (e) => draw(e.target.value.trim().toLowerCase());
+  applyGroupReadonly(readonly);
   openDrawer('dw-group');
 }
 
 async function saveGroup() {
+  if ($('#dw-group').classList.contains('ro')) return; // 只读明细态禁止保存
   const name = $('#g-name').value.trim();
   if (!name) return toast('请填写组名', 'err');
   const ids = $$('#g-members input[type=checkbox]:checked').map((x) => x.value);
@@ -1091,7 +1127,7 @@ async function viewLogs(host) {
       <td class="num muted">${fmtTime(m.created_at)}</td>
       <td><span class="mono" style="font-size:11px;color:var(--ink-2)">${esc(m.id.slice(0, 12))}…</span></td>
       <td class="mono" style="font-size:11.5px">${esc(m.target)}</td>
-      <td>${msgStatus(m.status)}${m.kind === 'manual_retry' ? ' <span class="tag">重发</span>' : ''}${m.kind === 'probe' ? ' <span class="tag tag--accent">自检</span>' : ''}</td>
+      <td>${msgStatus(m.status)}${m.kind === 'notify' ? ' <span class="tag" title="由 API 调用产生">api调用</span>' : ''}${m.kind === 'manual_retry' ? ' <span class="tag" title="手动重发产生的记录（测试）">测试</span>' : ''}${m.kind === 'probe' ? ' <span class="tag tag--accent" title="系统自动兜底自检产生">自检</span>' : ''}</td>
       <td><span class="num" style="font-size:11.5px"><b style="color:var(--ok-ink)">${m.channel_success}</b> / <b style="color:var(--err-ink)">${m.channel_failed}</b> / <span class="dim">${m.channel_skipped}</span></span></td>
       <td class="r num muted">${fmtDur(m.duration_ms)}</td>
       <td>${m.source ? `<span class="tag tag--mono">${esc(m.source)}</span>` : '<span class="dim">—</span>'}</td>
