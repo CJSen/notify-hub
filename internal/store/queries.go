@@ -133,6 +133,27 @@ func (s *Store) RecentMessages(ctx context.Context, f MessageFilter, limit int) 
 	return out, rows.Err()
 }
 
+// StreamMessages 按筛选条件逐行回调，不设行数上限（CSV 全量导出用）。
+func (s *Store) StreamMessages(ctx context.Context, f MessageFilter, fn func(model.Message) error) error {
+	where, args := f.where()
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+msgCols+` FROM messages WHERE `+where+` ORDER BY created_at DESC, id DESC`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m model.Message
+		if err := scanMessageRow(rows, &m); err != nil {
+			return err
+		}
+		if err := fn(m); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
 // Overview 首页看板指标（BR-18-03），口径见 10.2：排除 probe / suppressed。
 type Overview struct {
 	Messages         int     `json:"messages"`

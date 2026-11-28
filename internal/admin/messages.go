@@ -228,11 +228,6 @@ func (s *Server) handleMessageRetry(w http.ResponseWriter, r *http.Request, _ st
 
 func (s *Server) handleMessageExport(w http.ResponseWriter, r *http.Request, _ store.Session) {
 	f := s.messageFilter(r)
-	list, err := s.st.RecentMessages(r.Context(), f, 10000)
-	if err != nil {
-		s.fail(w, 500, "导出失败")
-		return
-	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition",
 		fmt.Sprintf(`attachment; filename="notify-hub-logs-%s.csv"`, time.Now().Format("20060102-1504")))
@@ -240,12 +235,16 @@ func (s *Server) handleMessageExport(w http.ResponseWriter, r *http.Request, _ s
 	cw := csv.NewWriter(w)
 	defer cw.Flush()
 	_ = cw.Write([]string{"时间", "request_id", "target", "状态", "成功", "失败", "跳过", "耗时ms", "来源", "兜底", "kind"})
-	for _, m := range list {
-		_ = cw.Write([]string{
+	// 全量流式导出：不再限制 10000 行，避免大结果一次性载入内存。
+	err := s.st.StreamMessages(r.Context(), f, func(m model.Message) error {
+		return cw.Write([]string{
 			time.Unix(m.CreatedAt, 0).Format("2006-01-02 15:04:05"), m.ID, m.Target, m.Status,
 			strconv.Itoa(m.ChannelSuccess), strconv.Itoa(m.ChannelFailed), strconv.Itoa(m.ChannelSkipped),
 			strconv.FormatInt(m.DurationMS, 10), m.Source, m.FallbackChannel, m.Kind,
 		})
+	})
+	if err != nil {
+		s.log.Warn("导出 CSV 中断", "err", err)
 	}
 }
 
