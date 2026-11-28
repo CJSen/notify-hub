@@ -3,8 +3,9 @@
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
-// 图标统一带 .i 兜底尺寸：外部雪碧图 <use> 不含宽高，
+// 内置图标统一带 .i 兜底尺寸：外部雪碧图 <use> 不含宽高，
 // 裸 svg 会被当作 300×150 的替换元素，撑爆父级（曾导致侧边栏用户区变形）。
+// 插件图标不走 sprite：运行时解析成独立的内联 <svg> 直接渲染（见 providerIcon）。
 const icon = (id, cls = '') => `<svg class="i${cls ? ' ' + cls : ''}" aria-hidden="true"><use href="/assets/icons.svg#${id}"/></svg>`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // 统一生成调用 curl：token 用占位符，避免把明文/摘要复制出去
@@ -105,6 +106,62 @@ function typeBadge(t, small = false) {
 }
 function providerForChannel(c) { return (state.providers || []).find((p) => p.channel_type === c.type && p.admin_ui); }
 
+// 渠道平台图标完全由插件自带：从 <admin_url>/icon.svg 取图形，解析成自包含的内联 <svg> 直接插入 DOM，
+// 不使用 sprite / <use>，主控也不维护任何平台→图标映射。插件未提供或加载失败时回退通用插头图标。
+const PROVIDER_ICON_CACHE = Object.create(null); // name -> 内联 svg 字符串 | null（null 表示已尝试且无图标）
+
+function providerIcon(p) {
+  return PROVIDER_ICON_CACHE[p.name] || icon('i-plug');
+}
+
+// 把插件 icon.svg 转成独立可渲染的内联 svg：兼容「整图 svg」与「symbol 容器」两种写法。
+// 复制容器上的表现属性（fill/stroke 等）到宿主 svg，否则 symbol 内的继承样式会丢；
+// 同时剔除脚本节点与事件属性，避免插件页面往主控注入可执行内容。
+function inlineSvgFrom(text, cls = '') {
+  let doc;
+  try { doc = new DOMParser().parseFromString(text, 'image/svg+xml'); } catch (_) { return null; }
+  if (!doc || doc.querySelector('parsererror')) return null;
+  const root = doc.documentElement;
+  if (!root || root.nodeName.toLowerCase() !== 'svg') return null;
+  const src = doc.querySelector('symbol') || root;
+  const num = (v) => parseFloat(v);
+  let viewBox = src.getAttribute('viewBox') || root.getAttribute('viewBox') || '';
+  if (!viewBox) {
+    const w = num(src.getAttribute('width')) || num(root.getAttribute('width'));
+    const h = num(src.getAttribute('height')) || num(root.getAttribute('height'));
+    if (w > 0 && h > 0) viewBox = `0 0 ${w} ${h}`;
+  }
+  if (!viewBox) return null;
+  src.querySelectorAll('script, foreignObject').forEach((n) => n.remove());
+  src.querySelectorAll('*').forEach((el) => {
+    Array.from(el.attributes).forEach((a) => {
+      const n = a.name.toLowerCase();
+      if (n.startsWith('on') || ((n === 'href' || n === 'xlink:href') && /^\s*javascript:/i.test(a.value))) {
+        el.removeAttribute(a.name);
+      }
+    });
+  });
+  const body = Array.from(src.childNodes).map((n) => (n.nodeType === 1 ? n.outerHTML : '')).join('');
+  if (!body) return null;
+  const PRESENT = ['fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'clip-rule'];
+  const attrs = PRESENT.map((a) => {
+    const v = src.getAttribute(a);
+    return v === null ? '' : ` ${a}="${esc(v)}"`;
+  }).join('');
+  return `<svg class="i${cls ? ' ' + cls : ''}" viewBox="${esc(viewBox)}" aria-hidden="true" focusable="false"${attrs}>${body}</svg>`;
+}
+
+async function loadProviderIcons() {
+  const provs = (state.providers || []).filter((p) => p.admin_ui && p.admin_url);
+  await Promise.all(provs.map(async (p) => {
+    try {
+      const url = p.admin_url.replace(/\/$/, '') + '/icon.svg';
+      const res = await fetch(url, { credentials: 'same-origin' });
+      PROVIDER_ICON_CACHE[p.name] = res.ok ? inlineSvgFrom(await res.text()) : null;
+    } catch (_) { PROVIDER_ICON_CACHE[p.name] = null; /* 插件无图标或加载失败：保持回退 */ }
+  }));
+}
+
 // 打开平台管理页面并定位到某个通道：mode=edit 可编辑，mode=view 只读明细。
 function openChannelPage(c, mode) {
   const p = providerForChannel(c);
@@ -155,6 +212,7 @@ async function boot() {
       const l = await api('/providers');
       state.providers = l.providers || [];
     } catch (_) { /* 元数据缺失时退化为原始类型名 */ }
+    await loadProviderIcons(); // 图标内联完成后再渲染侧栏，避免图标闪烁
     renderShell();
     navigate(location.hash || '#/dashboard');
   } catch (_) {
@@ -275,8 +333,8 @@ function navGroups() {
   if (provs.length) {
     groups.push({
       group: '渠道平台',
-      // key 必须与 URL 保持一致：#/p/<name>
-      items: provs.map((p) => ({ k: 'p/' + p.name, t: p.display_name, i: 'i-plug' })),
+      // key 必须与 URL 保持一致：#/p/<name>；图标是插件自带的内联 svg，已渲染好直接插入
+      items: provs.map((p) => ({ k: 'p/' + p.name, t: p.display_name, ih: providerIcon(p) })),
     });
   }
   return groups;
@@ -284,7 +342,7 @@ function navGroups() {
 
 function renderShell() {
   const navHTML = navGroups().map((g) => `<div class="nav-group"><div class="nav-group-t">${g.group}</div>
-    ${g.items.map((it) => `<button class="nav-item" data-nav="${it.k}"${it.href ? ` data-href="${esc(it.href)}"` : ''}>${icon(it.i)}
+    ${g.items.map((it) => `<button class="nav-item" data-nav="${it.k}"${it.href ? ` data-href="${esc(it.href)}"` : ''}>${it.ih || icon(it.i)}
       ${esc(it.t)}${it.count ? `<span class="count" data-count="${it.count}">0</span>` : ''}
       ${it.dot ? '<span class="dot-red" id="fb-dot" style="display:none"></span>' : ''}</button>`).join('')}
   </div>`).join('');
@@ -1620,7 +1678,7 @@ async function viewDocs(host) {
  <span class="k">"errmsg"</span>: <span class="s">"partial failed: qq-main"</span>}</div></div></div>
               <div class="hr"></div>
               <div class="grid g2" style="gap:10px">
-                <div class="inline" style="gap:8px;align-items:flex-start"><span class="tag tag--mono">X-Request-Id</span><span class="hint">每个响应的 ULID，用于在日志页检索全链路。</span></div>
+                <div class="inline" style="gap:8px;align-items:flex-start"><span class="tag tag--mono">X-Request-Id</span><span class="hint">每个响应的可读 ID，用于在日志页检索全链路。</span></div>
                 <div class="inline" style="gap:8px;align-items:flex-start"><span class="tag tag--mono">X-Fallback-Used</span><span class="hint">仅触发兜底时出现，值为兜底通道名。</span></div>
                 <div class="inline" style="gap:8px;align-items:flex-start"><span class="tag tag--mono">Retry-After</span><span class="hint">仅 429，正整数秒。</span></div>
                 <div class="inline" style="gap:8px;align-items:flex-start"><span class="tag tag--mono">X-Source</span><span class="hint">请求头，可选，≤32 字符，仅用于日志归因。</span></div></div></div></div>
