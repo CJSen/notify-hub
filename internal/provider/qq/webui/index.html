@@ -36,7 +36,7 @@
         <div class="plg-hint">一个通道 = 某个群里的一个机器人</div>
       </div>
       <div class="tbl-wrap"><table class="tbl" id="plg-tbl"><thead><tr>
-        <th style="width:26%">通道</th><th style="width:12%">目标类型</th><th style="width:18%">openid</th>
+        <th style="width:26%">通道</th><th style="width:12%">接收方式</th><th style="width:18%">openid</th>
         <th style="width:14%">状态</th><th style="width:10%">启用</th>
         <th class="r" style="width:20%">操作</th></tr></thead>
         <tbody id="plg-rows"></tbody></table></div>
@@ -75,45 +75,43 @@
 
       <div class="notice notice--err" id="pf-get-guide" style="display:none;margin-bottom:14px;border-left:3px solid var(--err)">
         <svg><use href="/assets/icons.svg#i-zap"/></svg>
-        <div><b>机器人已创建，AppID / AppSecret 已回填。</b>请先选择<b>群聊</b>或<b>单聊</b>，再点「获取 openid」，按弹窗提示发一句话即可完成绑定。</div>
+        <div><b>机器人已创建，AppID / AppSecret 已回填。</b>请先选择<b>单聊</b>或<b>群聊</b>，再点「获取 openid」，按弹窗提示发一句话即可完成绑定。</div>
       </div>
 
-      <div class="form-grid c2">
-        <div class="f">
-          <label for="pf-appid">AppID <span class="req">*</span></label>
-          <input class="input mono" id="pf-appid" placeholder="1020xxxxx" autocomplete="off" spellcheck="false" style="font-size:12px">
-          <div class="inline" style="gap:6px;margin-top:6px">
-            <button class="btn btn-line btn-sm" id="pf-qr-create" type="button">扫码创建机器人</button>
-          </div>
-          <span class="hint">手机 QQ 扫码可自动创建机器人，并回填 AppID / AppSecret。</span>
+      <div class="f">
+        <span class="f-label">接收方式 <span class="req">*</span></span>
+        <div class="seg seg--lg" style="width:100%;justify-content:stretch" id="pf-target-type">
+          <button type="button" data-tt="c2c" class="on" style="flex:1">单聊</button>
+          <button type="button" data-tt="group" style="flex:1">群聊</button>
         </div>
-        <div class="f">
-          <label for="pf-secret">AppSecret <span class="req">*</span></label>
-          <div class="input-group">
-            <input class="input mono" id="pf-secret" type="password" autocomplete="new-password" spellcheck="false" style="font-size:12px" placeholder="留空表示不修改">
-            <button class="addon-btn" id="pf-secret-eye" type="button" title="显示 AppSecret" aria-label="显示 AppSecret" aria-pressed="false"><svg><use href="/assets/icons.svg#i-eye"/></svg></button>
-          </div>
-          <span class="hint">AES-256-GCM 加密存储，保存后不可回读。</span>
-        </div>
+        <span class="hint" id="pf-target-hint">选择类型后点「获取 openid」，在手机 QQ 里私聊机器人发一句话即可自动填入。</span>
       </div>
 
-      <div class="form-grid c2">
-        <div class="f">
-          <span class="f-label">目标类型 <span class="req">*</span></span>
-          <div class="seg seg--lg" style="width:100%;justify-content:stretch" id="pf-target-type">
-            <button type="button" data-tt="group" class="on" style="flex:1">群聊</button>
-            <button type="button" data-tt="c2c" style="flex:1">单聊</button>
-          </div>
-          <div class="inline" style="gap:6px;margin-top:6px">
-            <button class="btn btn-line btn-sm" id="pf-target-fetch" type="button">获取 openid</button>
-          </div>
-          <span class="hint" id="pf-target-hint">选择类型后点「获取 openid」，在群里 @机器人 发一句话即可自动填入。</span>
+      <div class="f">
+        <label for="pf-appid">AppID <span class="req">*</span></label>
+        <input class="input mono" id="pf-appid" placeholder="1020xxxxx" autocomplete="off" spellcheck="false" style="font-size:12px">
+        <div class="inline" style="gap:6px;margin-top:6px">
+          <button class="btn btn-line btn-sm" id="pf-qr-create" type="button">扫码创建机器人</button>
         </div>
-        <div class="f">
-          <label for="pf-target-id"><span id="pf-target-label">群 openid</span> <span class="req">*</span></label>
-          <input class="input mono" id="pf-target-id" placeholder="group_openid" autocomplete="off" spellcheck="false" style="font-size:12px">
-          <span class="hint">机器人需已被拉入群 / 已加好友；也可直接从 QQ 侧复制粘贴。</span>
+        <span class="hint">手机 QQ 扫码可自动创建机器人，并回填 AppID / AppSecret。</span>
+      </div>
+
+      <div class="f">
+        <label for="pf-secret">AppSecret <span class="req">*</span></label>
+        <div class="input-group">
+          <input class="input mono" id="pf-secret" type="password" autocomplete="new-password" spellcheck="false" style="font-size:12px" placeholder="留空表示不修改">
+          <button class="addon-btn" id="pf-secret-eye" type="button" title="显示 AppSecret" aria-label="显示 AppSecret" aria-pressed="false"><svg><use href="/assets/icons.svg#i-eye"/></svg></button>
         </div>
+        <span class="hint">AES-256-GCM 加密存储，保存后不可回读。</span>
+      </div>
+
+      <div class="f">
+        <label for="pf-target-id"><span id="pf-target-label">用户 openid</span> <span class="req">*</span></label>
+        <div class="input-group">
+          <input class="input mono" id="pf-target-id" placeholder="user_openid" autocomplete="off" spellcheck="false" style="font-size:12px">
+          <button class="addon-btn" id="pf-target-fetch" type="button" style="width:92px;font-size:11.5px;color:var(--ink-2)">获取 openid</button>
+        </div>
+        <span class="hint">机器人需已被拉入群 / 已加好友；也可直接从 QQ 侧复制粘贴。</span>
       </div>
 
       <div class="form-grid c2">

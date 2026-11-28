@@ -20,8 +20,8 @@ function targetLabel(tt) {
 
 function targetTypeHint(tt) {
   return tt === 'c2c'
-    ? '选择类型后点「获取 openid」，在手机 QQ 里私聊机器人发一句话即可自动填入。'
-    : '选择类型后点「获取 openid」，在群里 @机器人 发一句话即可自动填入。';
+    ? '点右侧「获取 openid」，在手机 QQ 里私聊机器人发一句话即可自动填入。'
+    : '点右侧「获取 openid」，在群里 @机器人 发一句话即可自动填入。';
 }
 
 /* ---------------- 启动 ---------------- */
@@ -149,7 +149,7 @@ function setSecretVisible(on) {
 
 function currentTargetType() {
   const on = qs('#pf-target-type button.on');
-  return on ? on.dataset.tt : 'group';
+  return on ? on.dataset.tt : 'c2c';
 }
 
 function syncTargetType(tt) {
@@ -171,7 +171,8 @@ function openForm(id, readonly) {
   qs('#pf-secret').placeholder = c && c.has_secret && c.has_secret.app_secret ? '已设置，留空表示不修改' : '';
   setSecretVisible(false);
   qs('#pf-target-id').value = c && c.config ? c.config.target_id || '' : '';
-  syncTargetType(c && c.config && c.config.target_type === 'c2c' ? 'c2c' : 'group');
+  // 新建通道默认单聊：不用先拉群，私聊发一句话就能拿到 openid；已有通道按存档回显。
+  syncTargetType(c && c.config ? (c.config.target_type === 'c2c' ? 'c2c' : 'group') : 'c2c');
   clearTargetGuide();
   qs('#pf-timeout').value = c && c.timeout_ms ? c.timeout_ms / 1000 : 5;
   qs('#pf-rate').value = c ? c.rate_per_min : 16;
@@ -268,7 +269,7 @@ async function sendTest() {
 // 用户选完类型点「获取」时优先复用它，避免撞上 discover_busy。
 const aux = {
   discoverId: '', discoverTimer: null, qrTask: '', qrTimer: null, qrFails: 0,
-  qrTT: 'group', pendingId: '', pendingTT: '', pendingApp: '', afterBind: false,
+  qrTT: 'c2c', pendingId: '', pendingTT: '', pendingApp: '', afterBind: false,
 };
 
 function clearTimers() {
@@ -469,7 +470,7 @@ async function pollQR() {
   if (!aux.qrTask) return;
   let r;
   try {
-    const tt = encodeURIComponent(aux.qrTT || 'group');
+    const tt = encodeURIComponent(aux.qrTT || 'c2c');
     r = await papi(`/qr/poll?task_id=${encodeURIComponent(aux.qrTask)}&target_type=${tt}`);
     aux.qrFails = 0;
   } catch (e) {
@@ -492,7 +493,7 @@ async function pollQR() {
     }
     // 后端已用新凭据建好一条连接：它让机器人「上线」（手机端才结束“连接中”）。
     aux.pendingId = r.discover_id || '';
-    aux.pendingTT = aux.qrTT || 'group';
+    aux.pendingTT = aux.qrTT || 'c2c';
     aux.pendingApp = (r.app_id || qs('#pf-appid').value).trim();
     aux.afterBind = true;
     closeModals();
