@@ -128,7 +128,8 @@ func (e *Engine) Notify(ctx context.Context, req Request) Outcome {
 	}
 
 	content := req.Content
-	msg := adapter.Message{Title: req.Title, Content: content, Link: req.Link}
+	// ID 透传给适配器，用于派生平台侧去重键（见 adapter.Message.ID）。
+	msg := adapter.Message{ID: m.ID, Title: req.Title, Content: content, Link: req.Link}
 
 	// 8/9) 并发扇出，每个通道独立预算（BR-01-07 / BR-01-22 / BR-01-23）
 	type result struct {

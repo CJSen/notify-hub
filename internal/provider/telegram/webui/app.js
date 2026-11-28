@@ -167,11 +167,7 @@ function openForm(id, readonly) {
   qs('#pf-rate').value = c ? c.rate_per_min : 18;
   qs('#pf-rate-hint').textContent = `平台约 ${(c && c.rate_limit) || 20} 条/分/会话，只能调低。`;
   qs('#pf-enabled').checked = c ? c.enabled : true;
-  qs('#pf-groups').innerHTML = state.groups.length ? state.groups.map((g) => {
-    const on = c ? (c.groups || []).some((x) => x.id === g.id) : false;
-    return `<button type="button" class="chip ${on ? 'on' : ''}" data-gid="${esc(g.id)}">${esc(g.name)}<span class="n">${g.total}</span></button>`;
-  }).join('') : '<span class="hint">还没有分组</span>';
-  qsa('#pf-groups .chip').forEach((b) => b.addEventListener('click', () => b.classList.toggle('on')));
+  NH.groups.mount('#pf-groups', state.groups, c);
   updateCurl();
 
   const p = qs('#dw-channel .drawer-head p');
@@ -182,7 +178,7 @@ function openForm(id, readonly) {
 }
 
 function payload() {
-  const groupIDs = qsa('#pf-groups .chip.on').map((b) => b.dataset.gid);
+  const groupIDs = NH.groups.pick('#pf-groups');
   const timeout = Math.round(parseFloat(qs('#pf-timeout').value || '0') * 1000) || 0;
   const rate = parseFloat(qs('#pf-rate').value || '0') || 0;
   const body = {

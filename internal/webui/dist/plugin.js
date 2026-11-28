@@ -3,6 +3,8 @@
  * 定位：只提供无状态工具，不接管 DOM、不规定流程。
  * 插件页的列表、表单、状态机、轮询全部自己写——这样 qq 的扫码绑定、
  * telegram 的探测、示例通道的 webhook 校验都能共用一个底座而不被框住。
+ * 唯一会写入 DOM 的是 NH.groups：分组是主控的数据，渲染规则也该由主控定，
+ * 插件只需给一个空容器（见下）。
  *
  * 用法（插件页面里放在自己的 app.js 之前）：
  *   <script src="/assets/plugin.js"></script>
@@ -120,6 +122,50 @@
     try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
     ta.remove();
     return ok;
+  };
+
+  /* ---------------- 分组 ---------------- */
+
+  // 分组是主控侧的数据（/admin/api/groups），写入靠通道表单里的 groups: [id]。
+  // 每个插件页都要一模一样的「多选胶囊」，抄三份必然漂移，所以放在这里。
+  //
+  // 用法：
+  //   <div class="chips" id="pf-groups"></div>
+  //   NH.groups.mount('#pf-groups', state.groups, channel);   // channel 可为 null
+  //   body.groups = NH.groups.pick('#pf-groups');
+  //
+  // 已选传通道对象（取其 .groups）或 id 数组都行——编辑态直接给通道最省事。
+
+  const groupIDs = (sel) => {
+    if (!sel) return [];
+    const arr = Array.isArray(sel) ? sel : (sel.groups || []);
+    return arr.map((x) => (typeof x === 'string' ? x : (x && x.id) || '')).filter(Boolean);
+  };
+
+  NH.groups = {
+    // 渲染进容器并绑定点击；返回容器本身，方便链式调用。
+    // 容器留空时什么都不做（插件页没放分组就当作没这个功能）。
+    mount(target, list, selected) {
+      const box = typeof target === 'string' ? NH.qs(target) : target;
+      if (!box) return box;
+      const on = new Set(groupIDs(selected));
+      const items = list || [];
+      box.innerHTML = items.length
+        ? items.map((g) => {
+          const n = g.total === undefined || g.total === null ? '' : `<span class="n">${NH.esc(g.total)}</span>`;
+          return `<button type="button" class="chip${on.has(g.id) ? ' on' : ''}" data-gid="${NH.esc(g.id)}">${NH.esc(g.name)}${n}</button>`;
+        }).join('')
+        : '<span class="hint">还没有分组</span>';
+      NH.qsa('.chip', box).forEach((b) => b.addEventListener('click', () => b.classList.toggle('on')));
+      return box;
+    },
+
+    // 当前选中的分组 id；保存时直接塞进 body.groups。
+    pick(target) {
+      const box = typeof target === 'string' ? NH.qs(target) : target;
+      if (!box) return [];
+      return NH.qsa('.chip.on', box).map((b) => b.dataset.gid);
+    },
   };
 
   /* ---------------- 浮层（抽屉 / 模态） ---------------- */

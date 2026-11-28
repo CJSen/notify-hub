@@ -11,6 +11,14 @@ import (
 
 // Message 为已组装、待截断的纯文本消息（FR-07）。
 type Message struct {
+	// ID 是这条消息在 notify-hub 内的唯一标识（message 记录主键）。
+	//
+	// 用途只有一个：需要幂等的平台用它派生去重键。引擎在「超时但上游可能已成功」
+	// 时会重试同一条消息，恢复流程（进程重启后补投）也会重发同一条消息 —— 两者
+	// 拿到的是同一个 ID，平台侧据此只成功一条，避免用户收到重复通知。
+	//
+	// 直接手工构造 Message（通道自测、单元测试）时可以留空，表示「不需要去重」。
+	ID      string
 	Title   string
 	Content string
 	Link    string

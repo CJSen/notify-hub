@@ -69,7 +69,7 @@ func (e *Engine) recoverOne(ctx context.Context, m model.Message) {
 		return
 	}
 
-	msg := adapter.Message{Title: m.Title, Content: m.Content, Link: m.Link}
+	msg := adapter.Message{ID: m.ID, Title: m.Title, Content: m.Content, Link: m.Link}
 	ds := make([]model.Delivery, 0, len(targets))
 	success, failed := 0, 0
 	for _, ch := range targets {
