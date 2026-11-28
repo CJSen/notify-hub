@@ -10,12 +10,20 @@ import (
 
 // Sender 实现 adapter.Sender：把装配好的文本投递到 Telegram 会话。
 type Sender struct {
-	env *contract.Env
+	env         *contract.Env
+	channelType string
 }
 
-func newSender(env *contract.Env) *Sender { return &Sender{env: env} }
+// newSender 的通道类型来自 meta.json（缺省等于插件名），
+// 不再由 sender 自己持有常量——改名/改类型只需改 meta 一处。
+func newSender(env *contract.Env, channelType string) *Sender {
+	if channelType == "" {
+		channelType = ChannelType
+	}
+	return &Sender{env: env, channelType: channelType}
+}
 
-func (s *Sender) Type() string       { return ChannelType }
+func (s *Sender) Type() string       { return s.channelType }
 func (s *Sender) MaxChars() int      { return maxChars }
 func (s *Sender) Rate() adapter.Rate { return adapter.Rate{PerMinute: ratePM} }
 

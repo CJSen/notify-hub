@@ -40,8 +40,9 @@ const (
 // access_token 由 botgo 的 token source 托管（内部 singleflight + 提前刷新），
 // 这里按 app_id 复用 tokenSource 与 OpenAPI 实例，避免每条消息重取 token、重建连接池。
 type QQ struct {
-	mu   sync.Mutex
-	apis map[string]*apiEntry
+	mu          sync.Mutex
+	apis        map[string]*apiEntry
+	channelType string
 }
 
 // apiEntry 一个 app_id 对应一套 tokenSource + OpenAPI；secret 轮换时整条重建。
@@ -52,7 +53,15 @@ type apiEntry struct {
 }
 
 // NewSender 创建发送适配器。botgo 的 HTTP 客户端由 SDK 自持，不接受外部注入。
-func NewSender() *QQ { return &QQ{apis: map[string]*apiEntry{}} }
+func NewSender() *QQ { return newSender(ChannelType) }
+
+// newSender 的通道类型来自 meta.json（缺省等于插件名），改名不必再改常量。
+func newSender(channelType string) *QQ {
+	if channelType == "" {
+		channelType = ChannelType
+	}
+	return &QQ{apis: map[string]*apiEntry{}, channelType: channelType}
+}
 
 // api 取（必要时创建）该 app_id 的 OpenAPI 实例：secret 不变则复用，变了重建并覆盖。
 func (q *QQ) api(appID, secret string) openapi.OpenAPI {
@@ -69,7 +78,7 @@ func (q *QQ) api(appID, secret string) openapi.OpenAPI {
 	return api
 }
 
-func (q *QQ) Type() string       { return ChannelType }
+func (q *QQ) Type() string       { return q.channelType }
 func (q *QQ) MaxChars() int      { return maxChars }
 func (q *QQ) Rate() adapter.Rate { return adapter.Rate{PerMinute: ratePM} }
 

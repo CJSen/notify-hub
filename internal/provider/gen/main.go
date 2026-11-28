@@ -24,6 +24,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -48,6 +49,7 @@ type plugin struct {
 	PkgName     string // 包名
 	Import      string // 完整 import 路径
 	DisplayName string // 仅用于跳过提示
+	ChannelType string // channels.type 落库值，缺省等于 DirName
 	Disabled    bool   // meta.json 里 generate=false
 }
 
@@ -56,8 +58,13 @@ type plugin struct {
 type metaFile struct {
 	Name        string `json:"name"`
 	DisplayName string `json:"display_name"`
+	ChannelType string `json:"channel_type"`
 	Generate    *bool  `json:"generate"`
 }
+
+// pluginNameRe 与 contract.ValidPluginName 同一条规则：
+// 插件标识与通道类型都要求小写开头、只含 [a-z0-9_-]、最长 32。
+var pluginNameRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
 func main() {
 	root := flag.String("root", "", "仓库根目录（默认从当前目录向上查找 go.mod）")
@@ -84,6 +91,7 @@ func run(root string) error {
 	all := make([]plugin, 0, len(plugins))
 	enabled := make([]string, 0, len(plugins))
 	skipped := make([]string, 0, len(plugins))
+	byType := make(map[string]string, len(plugins))
 	for _, p := range plugins {
 		rel, err := filepath.Rel(modRoot, filepath.Join(dir, p.DirName))
 		if err != nil {
@@ -95,6 +103,13 @@ func run(root string) error {
 			skipped = append(skipped, fmt.Sprintf("%s（%s）", p.DirName, p.DisplayName))
 			continue
 		}
+		// 唯一性必须在生成期拦下：adapter.Registry.Register 以 channel_type 为键，
+		// 撞车是静默覆盖 —— 表现为线上某类通道随机被另一个插件接管。
+		if prev, ok := byType[p.ChannelType]; ok {
+			return fmt.Errorf("channel_type 冲突：%s 与 %s 都声明为 %q（每个通道类型的发送器必须唯一）",
+				prev, p.DirName, p.ChannelType)
+		}
+		byType[p.ChannelType] = p.DirName
 		enabled = append(enabled, p.DirName)
 	}
 
@@ -107,6 +122,14 @@ func run(root string) error {
 		return err
 	}
 	fmt.Printf("gen-providers: 已生成 %s（%d 个 Provider: %s）\n", out, len(enabled), strings.Join(enabled, ", "))
+	if len(byType) > 0 {
+		types := make([]string, 0, len(byType))
+		for ct, name := range byType {
+			types = append(types, name+"="+ct)
+		}
+		sort.Strings(types)
+		fmt.Printf("gen-providers: channel_type: %s\n", strings.Join(types, ", "))
+	}
 	if len(skipped) > 0 {
 		fmt.Printf("gen-providers: 按 meta.json 的 generate=false 跳过 %d 个: %s\n", len(skipped), strings.Join(skipped, ", "))
 	}
@@ -220,10 +243,19 @@ func scan(dir string) ([]plugin, error) {
 		if display == "" {
 			display = name
 		}
+		// channel_type 缺省复用插件名：复制模板改名后不必再同步一处常量。
+		ct := strings.TrimSpace(meta.ChannelType)
+		if ct == "" {
+			ct = name
+		}
+		if !pluginNameRe.MatchString(ct) {
+			return nil, fmt.Errorf("%s: channel_type %q 不合法（需匹配 ^[a-z][a-z0-9_-]{0,31}$）", filepath.Join(dir, name, metaName), ct)
+		}
 		out = append(out, plugin{
 			DirName:     name,
 			PkgName:     pkg,
 			DisplayName: display,
+			ChannelType: ct,
 			Disabled:    meta.Generate != nil && !*meta.Generate,
 		})
 	}

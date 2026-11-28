@@ -6,6 +6,7 @@ package provider
 
 import (
 	"notifyhub/internal/provider/contract"
+	"notifyhub/internal/provider/feishu_bot"
 	"notifyhub/internal/provider/qq"
 	"notifyhub/internal/provider/registry"
 	"notifyhub/internal/provider/telegram"
@@ -14,6 +15,7 @@ import (
 // RegisterAll 按目录名顺序注册全部 Provider；env 由主程序注入。
 func RegisterAll(reg *registry.Registry, env *contract.Env) error {
 	all := []contract.Provider{
+		feishu_bot.New(env),
 		qq.New(env),
 		telegram.New(env),
 	}

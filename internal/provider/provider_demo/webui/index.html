@@ -70,6 +70,11 @@
         </div>
         <span class="hint" id="pf-probe-state">接收方需接受 <span class="mono" style="font-size:10.5px">POST application/json</span>。</span>
       </div>
+      <div class="f">
+        <label for="pf-token">auth_token</label>
+        <input class="input mono" id="pf-token" type="password" autocomplete="new-password" spellcheck="false" style="font-size:12px" placeholder="可选，Bearer &lt;token&gt;">
+        <span class="hint">可选。密钥不回填明文：保存后再编辑时留空表示不修改。</span>
+      </div>
       <div class="form-grid c2">
         <div class="f">
           <label for="pf-rate">本地令牌桶速率</label>
@@ -104,6 +109,8 @@
 </div>
 
 <div class="toasts" id="toasts"></div>
+<!-- 公共工具由主控提供：请求/CSRF/toast/抽屉/只读态/嵌入适配 -->
+<script src="/assets/plugin.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

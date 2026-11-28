@@ -37,10 +37,11 @@ func New(env *contract.Env) contract.Provider {
 	if env == nil {
 		env = &contract.Env{}
 	}
+	meta := contract.MustParseMeta(metaJSON, "qq/meta.json")
 	return &Plugin{
 		env:    env,
-		meta:   contract.MustParseMeta(metaJSON, "qq/meta.json"),
-		sender: NewSender(),
+		meta:   meta,
+		sender: newSender(meta.ChannelType),
 		disc:   NewDiscoverer(),
 		bind:   NewBinder(env.HTTP),
 	}

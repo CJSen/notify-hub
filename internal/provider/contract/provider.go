@@ -65,6 +65,16 @@ type ConfigDefaulter interface {
 	DefaultConfig() map[string]string
 }
 
+// SecretFieldsProvider 可选：声明通道配置里哪些键属于密钥。
+//
+// 主程序据此做三件事：配置接口不回填明文、更新时该键留空表示「不修改」、
+// 审计日志打码。internal/mask 已覆盖常见命名（token / *_secret / *_key 等），
+// 只有命名不落规则时才必须实现本接口；实现方式返回键名列表，不要返回值。
+type SecretFieldsProvider interface {
+	Provider
+	SecretFields() []string
+}
+
 // Router 抽象出主程序使用的 HTTP 路由能力（http.ServeMux）。
 //
 // pattern 必须显式带 HTTP 方法，形如 "GET /discover/{id}"。

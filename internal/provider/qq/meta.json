@@ -5,5 +5,6 @@
   "description": "QQ 官方机器人（群聊 / 单聊）主动消息通知",
   "version": "1.0.0",
   "category": "im",
+  "channel_type": "qq_bot",
   "generate": true
 }

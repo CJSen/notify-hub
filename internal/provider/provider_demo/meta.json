@@ -2,7 +2,7 @@
   "name": "provider_demo",
   "display_name": "示例渠道",
   "short_name": "DEMO",
-  "description": "最小通道模板：把消息 POST 到任意 HTTP 端点",
+  "description": "最小通道模板：把消息 POST 到任意 HTTP 端点。复制本目录改名即可作为新插件起点",
   "version": "0.1.0",
   "category": "demo",
   "generate": false

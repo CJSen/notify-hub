@@ -33,7 +33,8 @@ func New(env *contract.Env) contract.Provider {
 	if env == nil {
 		env = &contract.Env{}
 	}
-	return &Plugin{env: env, meta: contract.MustParseMeta(metaJSON, "telegram/meta.json"), sender: newSender(env)}
+	meta := contract.MustParseMeta(metaJSON, "telegram/meta.json")
+	return &Plugin{env: env, meta: meta, sender: newSender(env, meta.ChannelType)}
 }
 
 func (p *Plugin) Name() string { return p.meta.Name }

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -15,44 +14,41 @@ import (
 )
 
 const (
-	// ChannelType 是通道类型标识，唯一决定「新增通道」下拉里的那一项，
-	// 同时也是 channels.type 落库值。改名等于破坏已有数据，谨慎修改。
-	ChannelType = "demo_webhook"
-	maxChars    = 2000
-	ratePM      = 20
+	// maxChars / ratePM 是发送端的硬约束（平台上限），与通道配置无关。
+	maxChars = 2000
+	ratePM   = 20
 )
 
 // Sender 实现 adapter.Sender：把装配好的文本 POST 到任意 HTTP 端点。
 // 它不依赖任何第三方平台，因此可以直接用于联调与端到端验证。
 type Sender struct {
-	env *contract.Env
+	env         *contract.Env
+	channelType string
 }
 
-func newSender(env *contract.Env) *Sender { return &Sender{env: env} }
+// newSender 的通道类型来自 meta.json（缺省等于插件名），
+// 不再有第二处常量需要同步；改名后类型自动跟着走。
+func newSender(env *contract.Env, channelType string) *Sender {
+	return &Sender{env: env, channelType: channelType}
+}
 
-func (s *Sender) Type() string       { return ChannelType }
+func (s *Sender) Type() string       { return s.channelType }
 func (s *Sender) MaxChars() int      { return maxChars }
 func (s *Sender) Rate() adapter.Rate { return adapter.Rate{PerMinute: ratePM} }
 
 // RateKey 按目标地址分桶：同一个端点共享令牌桶，不同端点互不影响。
 func (s *Sender) RateKey(cfg map[string]string) string {
-	return strings.TrimSpace(cfg["webhook_url"])
+	return ParseConfig(cfg).URL
 }
 
 func (s *Sender) Validate(cfg map[string]string) error {
-	u := strings.TrimSpace(cfg["webhook_url"])
-	if u == "" {
-		return errors.New("webhook_url 不能为空")
-	}
-	if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
-		return errors.New("webhook_url 必须以 http:// 或 https:// 开头")
-	}
-	return nil
+	return Validate(ParseConfig(cfg))
 }
 
 func (s *Sender) Send(ctx context.Context, cfg map[string]string, msg adapter.Message) (adapter.Result, error) {
 	res := adapter.Result{}
-	if err := s.Validate(cfg); err != nil {
+	c := ParseConfig(cfg)
+	if err := Validate(c); err != nil {
 		return res, adapter.NewError(adapter.ErrConfig, 0, "", err.Error())
 	}
 
@@ -68,11 +64,16 @@ func (s *Sender) Send(ctx context.Context, cfg map[string]string, msg adapter.Me
 		return res, adapter.NewError(adapter.ErrInvalid, 0, "", err.Error())
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSpace(cfg["webhook_url"]), bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.URL, bytes.NewReader(body))
 	if err != nil {
 		return res, adapter.NewError(adapter.ErrConfig, 0, "", err.Error())
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if c.AuthToken != "" {
+		req.Header.Set("Authorization", "Bearer "+c.AuthToken)
+	}
+	// 需要签名/时间戳的平台在这里加：HMAC(secret, timestamp+body) → 自定义头。
+	// 需要先换 access_token 或扫码拿目标的，参考 provider/qq/discover.go 的异步流程。
 
 	resp, err := s.client().Do(req)
 	if err != nil {

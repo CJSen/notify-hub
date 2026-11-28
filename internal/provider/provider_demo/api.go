@@ -10,7 +10,7 @@ import (
 )
 
 // POST /probe → 保存前探测 webhook 是否可达。
-// 只做一次 HEAD/GET，不发送真实消息，因此不会污染对方的业务数据。
+// 只做一次 GET，不发送真实消息，因此不会污染对方的业务数据。
 type probeReq struct {
 	URL string `json:"url"`
 }
@@ -23,7 +23,7 @@ func (p *Plugin) handleProbe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := strings.TrimSpace(b.URL)
-	if err := p.sender.Validate(map[string]string{"webhook_url": u}); err != nil {
+	if err := Validate(Config{URL: u}); err != nil {
 		kit.Fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -49,13 +49,14 @@ func (p *Plugin) handleProbe(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// POST /send-test → 用当前表单里的配置直接发一条，用于保存前验证。
+// 与 /probe 的区别：probe 只探测可达性，这里会真实投递一条消息。
 type sendTestReq struct {
-	URL  string `json:"url"`
-	Text string `json:"text"`
+	URL       string `json:"url"`
+	AuthToken string `json:"auth_token"`
+	Text      string `json:"text"`
 }
 
-// POST /send-test → 用当前表单里的地址直接发一条，用于保存前验证。
-// 与 /probe 的区别：probe 只探测可达性，这里会真实投递一条消息。
 func (p *Plugin) handleSendTest(w http.ResponseWriter, r *http.Request) {
 	kit := p.env.Admin
 	var b sendTestReq
@@ -70,15 +71,16 @@ func (p *Plugin) handleSendTest(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	res, err := p.sender.Send(ctx, map[string]string{"webhook_url": url}, adapter.Message{Content: text})
+	cfg := map[string]string{"webhook_url": url, "auth_token": strings.TrimSpace(b.AuthToken)}
+	res, err := p.sender.Send(ctx, cfg, adapter.Message{Content: text})
 	if err != nil {
-		kit.Audit(r.Context(), "webui", "provider_demo.send.test", ChannelType, url, "", err.Error(), r)
+		kit.Audit(r.Context(), "webui", "provider_demo.send.test", p.meta.ChannelType, url, "", err.Error(), r)
 		kit.OK(w, map[string]any{
 			"ok": false, "error": err.Error(), "error_code": adapter.ErrorCode(err),
 		})
 		return
 	}
-	kit.Audit(r.Context(), "webui", "provider_demo.send.test", ChannelType, url, "", "ok", r)
+	kit.Audit(r.Context(), "webui", "provider_demo.send.test", p.meta.ChannelType, url, "", "ok", r)
 	kit.OK(w, map[string]any{
 		"ok": true, "message_id": res.PlatformMsgID, "truncated": res.Truncated,
 	})

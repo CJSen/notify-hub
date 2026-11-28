@@ -101,3 +101,36 @@ func toString(v any) string {
 	}
 	return ""
 }
+
+// channel_type 缺省复用 name 是「复制模板改名不改常量」的关键：
+// 只要没显式声明，类型就跟着插件标识走。
+func TestParseMetaChannelType(t *testing.T) {
+	cases := []struct {
+		name    string
+		raw     string
+		want    string
+		wantErr bool
+	}{
+		{name: "缺省等于 name", raw: `{"name":"demo_x"}`, want: "demo_x"},
+		{name: "显式覆盖", raw: `{"name":"telegram","channel_type":"telegram_bot"}`, want: "telegram_bot"},
+		{name: "非法字符", raw: `{"name":"a","channel_type":"A B"}`, wantErr: true},
+		{name: "大写", raw: `{"name":"a","channel_type":"Demo"}`, wantErr: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			m, err := ParseMeta([]byte(c.raw))
+			if c.wantErr {
+				if err == nil {
+					t.Fatalf("期望报错，实际 channel_type = %q", m.ChannelType)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("解析失败: %v", err)
+			}
+			if m.ChannelType != c.want {
+				t.Errorf("ChannelType = %q，期望 %q", m.ChannelType, c.want)
+			}
+		})
+	}
+}

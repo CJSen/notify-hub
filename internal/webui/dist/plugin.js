@@ -1,0 +1,219 @@
+/* notify-hub 插件页公共工具（主控内嵌资源，路径 /assets/plugin.js）。
+ *
+ * 定位：只提供无状态工具，不接管 DOM、不规定流程。
+ * 插件页的列表、表单、状态机、轮询全部自己写——这样 qq 的扫码绑定、
+ * telegram 的探测、示例通道的 webhook 校验都能共用一个底座而不被框住。
+ *
+ * 用法（插件页面里放在自己的 app.js 之前）：
+ *   <script src="/assets/plugin.js"></script>
+ *   <script src="app.js"></script>
+ *   const { api, papi, toast, esc, qs, qsa } = NH;
+ *
+ * 与主控同一二进制发布：不提供版本化路径，需要旧行为请在该插件内自带实现。
+ */
+(function () {
+  'use strict';
+
+  const NH = {};
+
+  /* ---------------- DOM ---------------- */
+
+  NH.qs = (sel, root) => (root || document).querySelector(sel);
+  NH.qsa = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+
+  // 所有插入 innerHTML 的动态文本都要过 esc，避免通道名里的 < > 破坏结构。
+  NH.esc = (s) => String(s === undefined || s === null ? '' : s)
+    .replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  NH.icon = (id, cls) => `<svg class="i${cls ? ' ' + cls : ''}" aria-hidden="true"><use href="/assets/icons.svg#${id}"/></svg>`;
+
+  /* ---------------- 插件标识 ---------------- */
+
+  // 管理页地址固定为 /admin/providers/<name>/，插件名直接从中取，
+  // 复制模板改名后无需再改一行 JS。特殊场景可覆盖 NH.provider。
+  NH.provider = (location.pathname.match(/^\/admin\/providers\/([^/]+)/) || [])[1] || '';
+
+  /* ---------------- 请求 ---------------- */
+
+  NH.csrf = () => {
+    const m = document.cookie.match(/(?:^|;\s*)nh_csrf=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  };
+
+  // 统一处理：CSRF、JSON、401 跳登录、{ok:false} 转异常。
+  NH.request = async (url, opts) => {
+    opts = opts || {};
+    const method = opts.method || 'GET';
+    const headers = { 'Content-Type': 'application/json' };
+    if (method !== 'GET') headers['X-CSRF-Token'] = NH.csrf();
+    const res = await fetch(url, {
+      method,
+      headers,
+      credentials: 'same-origin',
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    });
+    let data = null;
+    try { data = await res.json(); } catch (_) { /* 非 JSON 响应由下面统一报错 */ }
+    if (res.status === 401) { location.href = '/'; throw new Error('登录已失效'); }
+    if (!res.ok || !data || data.ok === false) {
+      throw new Error((data && data.error) || ('HTTP ' + res.status));
+    }
+    return data.data;
+  };
+
+  // 主控公共接口：通道、分组、投递日志等。
+  NH.api = (path, opts) => NH.request('/admin/api' + path, opts);
+
+  // 本插件自己的管理接口，对应 RegisterRoutes 注册的相对路径。
+  NH.papi = (path, opts) => NH.request('/admin/api/providers/' + NH.provider + path, opts);
+
+  /* ---------------- 反馈 ---------------- */
+
+  // 容器 #toasts 由插件页面自己放（主控样式已提供 .toasts/.toast）。
+  NH.toast = (msg, kind) => {
+    const box = document.getElementById('toasts');
+    if (!box) return;
+    const el = document.createElement('div');
+    const tone = kind === 'err' ? 'err' : kind === 'warn' ? 'warn' : 'ok';
+    el.className = 'toast';
+    el.innerHTML = `<span class="dot dot--${tone}"></span><span>${NH.esc(msg)}</span>`;
+    box.appendChild(el);
+    // 出场动画由 .toast 自身负责，退场靠 .out（见主控 app.css）。
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 220); }, 3600);
+  };
+
+  /* ---------------- 小工具 ---------------- */
+
+  // 相对时间：通道列表里的「最近成功 3 分钟前」。
+  NH.relTime = (ts) => {
+    if (!ts) return '从未';
+    const s = Math.floor(Date.now() / 1000) - ts;
+    if (s < 60) return '刚刚';
+    if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
+    if (s < 86400) return `${Math.floor(s / 3600)} 小时前`;
+    return `${Math.floor(s / 86400)} 天前`;
+  };
+
+  // 通道健康徽标：引擎的 status 只有 ok / inactive / 其它（异常）三种落点。
+  NH.health = (c) => {
+    if (!c.enabled) return '<span class="st st--idle"><i></i>已禁用</span>';
+    if (c.status === 'ok') return '<span class="st st--ok"><i></i>正常</span>';
+    if (c.status === 'inactive') return '<span class="st st--idle"><i></i>未激活</span>';
+    return '<span class="st st--err"><i></i>异常</span>';
+  };
+
+  // 复制文本：优先 Clipboard API，非安全上下文或被拒时退回 execCommand。
+  NH.copy = async (text) => {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (_) { /* 落到下面的兜底 */ }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+    ta.remove();
+    return ok;
+  };
+
+  /* ---------------- 浮层（抽屉 / 模态） ---------------- */
+
+  // 抽屉与模态共用 #scrim：只要还有一个开着，遮罩与滚动锁定就保留。
+  const overlay = {
+    open(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.add('on');
+      const scrim = document.getElementById('scrim');
+      if (scrim) scrim.classList.add('on');
+      document.body.style.overflow = 'hidden';
+    },
+    close(sel) {
+      NH.qsa(sel || '.drawer.on, .modal.on').forEach((el) => el.classList.remove('on'));
+      const any = document.querySelector('.drawer.on, .modal.on');
+      const scrim = document.getElementById('scrim');
+      if (scrim) scrim.classList.toggle('on', !!any);
+      document.body.style.overflow = any ? 'hidden' : '';
+    },
+    // 绑定遮罩、[data-close]、Esc；需要「关闭前先收尾」的插件传 onClose。
+    wire(opts) {
+      const run = () => {
+        if (opts && typeof opts.onClose === 'function') opts.onClose();
+        overlay.close();
+      };
+      NH.qsa('[data-close]').forEach((b) => {
+        if (b.id === 'scrim') return; // 遮罩单独绑，避免一次点击跑两遍 onClose
+        b.addEventListener('click', run);
+      });
+      const scrim = document.getElementById('scrim');
+      if (scrim) scrim.addEventListener('click', run);
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') run(); });
+    },
+  };
+  NH.overlay = overlay;
+
+  // 抽屉是浮层的一种，保留语义化别名。
+  NH.drawer = {
+    open: (id) => overlay.open(id),
+    close: () => overlay.close('.drawer.on'),
+    wire: (opts) => overlay.wire(opts),
+  };
+
+  /* ---------------- 只读态 ---------------- */
+
+  // 把抽屉切成只读明细：禁用控件、隐藏保存类按钮、取消改「关闭」。
+  // 需要保留可点的按钮加 data-keep（例如复制 cURL）。
+  NH.readonly = (id, on) => {
+    const dw = document.getElementById(id);
+    if (!dw) return;
+    dw.classList.toggle('ro', on);
+    NH.qsa('input, select, textarea', dw).forEach((el) => { el.disabled = on; });
+    NH.qsa('.drawer-body button', dw).forEach((b) => {
+      if (b.hasAttribute('data-keep')) return;
+      b.disabled = on;
+    });
+    NH.qsa('.drawer-foot .btn', dw).forEach((b) => {
+      if (b.hasAttribute('data-close')) { b.textContent = on ? '关闭' : '取消'; return; }
+      b.style.display = on ? 'none' : '';
+    });
+  };
+
+  /* ---------------- 被主控 iframe 嵌入 ---------------- */
+
+  NH.embed = {
+    is() { return window.self !== window.top; },
+    // 嵌入时侧栏已提供导航，页内不再重复「返回控制台」。
+    hideBack() {
+      if (!NH.embed.is()) return;
+      document.body.classList.add('plg-embed');
+      const back = NH.qs('.plg-back');
+      if (back) back.remove();
+    },
+    // 增删改后通知外壳刷新侧栏计数；独立打开时是无副作用的空操作。
+    changed() {
+      if (!NH.embed.is()) return;
+      try { window.parent.postMessage({ type: 'nh:meta-changed' }, location.origin); } catch (_) { /* ignore */ }
+    },
+  };
+
+  /* ---------------- 路由意图 ---------------- */
+
+  // 主控跳过来时带 ?new=1 / ?edit=<id> / ?view=<id>；读一次即清掉，刷新不重开。
+  NH.openFromQuery = (openForm) => {
+    const q = new URLSearchParams(location.search);
+    if (q.has('edit')) openForm(q.get('edit'));
+    else if (q.has('view')) openForm(q.get('view'), true); // 主控制台点行打开只读明细
+    else if (q.has('new')) openForm(null);
+    if (q.has('edit') || q.has('view') || q.has('new')) {
+      history.replaceState(null, '', location.pathname);
+    }
+  };
+
+  window.NH = NH;
+})();

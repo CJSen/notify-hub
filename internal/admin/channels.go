@@ -10,14 +10,38 @@ import (
 	"strings"
 	"time"
 
+	"notifyhub/internal/mask"
 	"notifyhub/internal/model"
 	"notifyhub/internal/provider/contract"
 	"notifyhub/internal/store"
 )
 
-var secretKeys = map[string]bool{
-	"app_secret": true, "secret": true, "token": true, "bot_token": true,
-	"password": true, "api_key": true, "client_secret": true,
+// secretKeys 判定统一走 internal/mask（含插件通过 SecretFields 声明的键），
+// 不再在这里维护第二份白名单。
+func (s *Server) secretFieldList(channelType string) []string {
+	p, ok := s.providers.Sender(channelType)
+	if !ok {
+		return nil
+	}
+	sf, ok := p.(contract.SecretFieldsProvider)
+	if !ok {
+		return nil
+	}
+	return sf.SecretFields()
+}
+
+func (s *Server) secretSet(channelType string) map[string]bool {
+	out := map[string]bool{}
+	for _, k := range s.secretFieldList(channelType) {
+		if k = strings.TrimSpace(k); k != "" {
+			out[k] = true
+		}
+	}
+	return out
+}
+
+func isSecret(extra map[string]bool, key string) bool {
+	return mask.Secret(key) || extra[key]
 }
 
 type channelView struct {
@@ -89,8 +113,9 @@ func (s *Server) channelView(ctx context.Context, c model.Channel, groups map[st
 	} else {
 		v.RatePerMin = v.RateLimit
 	}
+	secretSet := s.secretSet(c.Type)
 	for k, val := range cfg {
-		if secretKeys[k] {
+		if isSecret(secretSet, k) {
 			v.HasSecret[k] = val != ""
 			v.Config[k] = ""
 			continue
@@ -194,7 +219,7 @@ func (s *Server) handleChannelCreate(w http.ResponseWriter, r *http.Request, _ s
 	}
 	_ = s.eng.Reload(r.Context())
 	s.audit(r.Context(), "webui", "channel.create", "channel", id, "",
-		string(mustJSON(store.MaskConfig(cfg))), r)
+		string(mustJSON(store.MaskConfigWith(cfg, s.secretFieldList(b.Type)))), r)
 	s.ok(w, map[string]any{"id": id})
 }
 
@@ -245,7 +270,8 @@ func (s *Server) handleChannelUpdate(w http.ResponseWriter, r *http.Request, _ s
 		s.fail(w, 500, "读取通道配置失败")
 		return
 	}
-	merged := mergeConfig(oldCfg, b.Config)
+	secretFields := s.secretFieldList(b.Type)
+	merged := mergeConfig(oldCfg, b.Config, s.secretSet(b.Type))
 	s.applyConfigDefaults(b.Type, merged)
 	applyRate(merged, b.RatePerMin, sender.Rate().PerMinute)
 	if err := sender.Validate(merged); err != nil {
@@ -279,7 +305,8 @@ func (s *Server) handleChannelUpdate(w http.ResponseWriter, r *http.Request, _ s
 	}
 	_ = s.eng.Reload(ctx)
 	s.audit(ctx, "webui", "channel.update", "channel", old.ID,
-		string(mustJSON(store.MaskConfig(oldCfg))), string(mustJSON(store.MaskConfig(merged))), r)
+		string(mustJSON(store.MaskConfigWith(oldCfg, secretFields))),
+		string(mustJSON(store.MaskConfigWith(merged, secretFields))), r)
 	s.ok(w, map[string]any{"id": old.ID})
 }
 
@@ -423,13 +450,14 @@ func normalizeConfig(in map[string]string) map[string]string {
 }
 
 // mergeConfig 密钥留空表示不修改（BR-11-03）。
-func mergeConfig(old, in map[string]string) map[string]string {
+// extra 是插件声明的自定义密钥键，不能只认内置命名规则。
+func mergeConfig(old, in map[string]string, extra map[string]bool) map[string]string {
 	out := map[string]string{}
 	for k, v := range old {
 		out[k] = v
 	}
 	for k, v := range normalizeConfig(in) {
-		if secretKeys[k] && v == "" {
+		if isSecret(extra, k) && v == "" {
 			continue
 		}
 		out[k] = v

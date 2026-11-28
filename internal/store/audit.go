@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+
+	"notifyhub/internal/mask"
 )
 
 type AuditEntry struct {
@@ -24,20 +26,12 @@ func (s *Store) InsertAudit(ctx context.Context, e AuditEntry) error {
 	return err
 }
 
-// MaskConfig 审计与日志用的脱敏快照：密钥字段一律打码。
-func MaskConfig(cfg map[string]string) map[string]string {
-	out := make(map[string]string, len(cfg))
-	for k, v := range cfg {
-		switch k {
-		case "app_secret", "bot_token", "webhook_url", "token", "password", "api_key", "client_secret":
-			if v != "" {
-				out[k] = "***"
-			} else {
-				out[k] = ""
-			}
-		default:
-			out[k] = v
-		}
-	}
-	return out
+// MaskConfig 审计与日志用的脱敏快照。
+// 规则集中在 internal/mask：密钥与凭证型地址（webhook_url 等）一律打码。
+func MaskConfig(cfg map[string]string) map[string]string { return mask.Redact(cfg) }
+
+// MaskConfigWith 在基础规则之外，额外打码插件显式声明的密钥字段
+// （contract.SecretFieldsProvider），用于审计里保留可读的其余配置。
+func MaskConfigWith(cfg map[string]string, extra []string) map[string]string {
+	return mask.RedactWith(cfg, extra)
 }

@@ -30,6 +30,12 @@ type Meta struct {
 	Description string `json:"description"`
 	Version     string `json:"version"`
 	Category    string `json:"category"`
+	// ChannelType 是 channels.type 的落库值，也是「按类型找发送器」的键
+	// （adapter.Registry 以它为唯一索引）。省略时等于 Name——这是默认路径：
+	// 复制模板改名后无需再手工同步任何常量，删掉「忘改一处就串号」的可能。
+	// 只有类型需要与插件标识脱钩时才显式写（如 telegram → telegram_bot）。
+	// 一旦存在存量通道数据，改动它等于让老数据失联。
+	ChannelType string `json:"channel_type"`
 	// Generate 控制是否被 gen-providers 收录进 register_gen.go。
 	// 省略视为 true；显式 false 等于「编译期停用」：不注册、管理页不挂载、
 	// 主控 UI 不出现，但代码与通道数据都保留，改回 true 重新生成即可恢复。
@@ -75,6 +81,15 @@ func ParseMeta(raw []byte) (Meta, error) {
 	m.ShortName = strings.TrimSpace(m.ShortName)
 	if m.ShortName == "" {
 		m.ShortName = m.DisplayName
+	}
+	// ChannelType 缺省复用 Name：绝大多数插件不需要写这个字段，
+	// 复制改名时也不会遗漏。生成器另行校验跨插件唯一性。
+	m.ChannelType = strings.TrimSpace(m.ChannelType)
+	if m.ChannelType == "" {
+		m.ChannelType = m.Name
+	}
+	if !ValidPluginName(m.ChannelType) {
+		return Meta{}, fmt.Errorf("channel_type %q 不合法（需匹配 ^[a-z][a-z0-9_-]{0,31}$）", m.ChannelType)
 	}
 	return m, nil
 }
