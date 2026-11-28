@@ -1,0 +1,8 @@
+{
+  "name": "feishu_bot",
+  "display_name": "飞书 Bot",
+  "short_name": "飞书",
+  "description": "飞书企业自建应用机器人：扫一次码即可创建应用并拿到 App ID / App Secret / open_id，单聊和群聊都能一键从可发范围里挑目标",
+  "version": "0.5.0",
+  "category": "im"
+}

@@ -1,0 +1,165 @@
+/* 飞书机器人插件页的骨架样式。
+   设计令牌与公共组件（card / tbl / btn / drawer / form-grid）全部来自 /assets/app.css，
+   这里只补顶部栏与内容区，互不影响其他 Provider。 */
+
+.plg-bar{
+  position:sticky;top:0;z-index:50;
+  background:var(--surface);border-bottom:1px solid var(--line);
+}
+.plg-bar-in{
+  max-width:1260px;margin:0 auto;padding:0 32px;height:60px;
+  display:flex;align-items:center;gap:18px;
+}
+.plg-back{
+  display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px 0 8px;
+  border:1px solid var(--line);border-radius:8px;background:var(--surface);
+  color:var(--ink-2);font-size:12.5px;box-shadow:var(--sh-1);
+}
+.plg-back:hover{color:var(--ink);border-color:var(--line-strong)}
+.plg-back .i{width:14px;height:14px;opacity:.75}
+.plg-title{display:flex;align-items:center;gap:9px;min-width:0}
+.plg-title h1{font-size:15.5px;font-weight:650;letter-spacing:-.015em;white-space:nowrap}
+.plg-ver{
+  font-family:var(--mono);font-size:10.5px;color:var(--ink-4);
+  padding:1px 6px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface-2);
+}
+.plg-acts{margin-left:auto;display:flex;align-items:center;gap:8px}
+
+.plg-main{padding:22px 0 72px}
+.plg-sub{font-size:12.5px;color:var(--ink-3);margin-bottom:14px;max-width:820px;line-height:1.65}
+
+.plg-card-head{
+  display:flex;align-items:center;gap:12px;
+  padding:13px 16px;border-bottom:1px solid var(--line-2);
+}
+.plg-card-head h3{font-size:13px;font-weight:600;letter-spacing:-.01em}
+.plg-card-head .sub{font-size:11.5px;color:var(--ink-3)}
+.plg-hint{margin-left:auto;font-size:11.5px;color:var(--ink-4)}
+
+.plg-empty{padding:28px 0;text-align:center}
+.plg-empty p{font-size:12.5px;color:var(--ink-3);margin-bottom:10px}
+.plg-empty .btn{margin:0 auto}
+
+/* 群列表：机器人所在的全部群，点一个作为接收目标 */
+.plg-chats{display:none}
+#fs-qr[data-stage="list"] .plg-chats{display:block}
+/* 选群时二维码位置让给列表，免得一个白框占着 */
+#fs-qr[data-stage="list"] .plg-qr{display:none}
+.plg-chats-bar{
+  display:flex;align-items:center;gap:10px;margin-bottom:8px;
+}
+.plg-chats-bar .hint{margin-right:auto;font-size:11.5px}
+.plg-chats-list{
+  max-height:248px;overflow:auto;
+  border:1px solid var(--line-2);border-radius:var(--r-md);background:var(--surface);
+}
+.plg-chat{
+  display:flex;align-items:center;gap:10px;width:100%;
+  padding:9px 12px;border:0;border-bottom:1px solid var(--line-2);
+  background:transparent;color:var(--ink);text-align:left;cursor:pointer;
+  font-size:12.5px;transition:background .12s;
+}
+.plg-chat:last-child{border-bottom:0}
+.plg-chat:hover{background:var(--accent-tint)}
+.plg-chat:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.plg-chat-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plg-chat-id{font-family:var(--mono);font-size:10.5px;color:var(--ink-4);flex:none}
+.plg-chat-new{
+  margin-left:6px;padding:0 5px;border-radius:999px;
+  background:var(--ok-tint);color:var(--ok-ink);font-size:10px;
+}
+
+/* 扫码弹层里的二维码容器 */
+.plg-qr{
+  position:relative;overflow:hidden;
+  display:flex;align-items:center;justify-content:center;
+  padding:12px;border:1px solid var(--line-2);border-radius:var(--r-md);background:var(--surface-2);
+}
+.plg-qr img{width:200px;height:200px;display:block;border-radius:6px;background:#fff;transition:opacity .15s}
+
+/* ---- 扫码阶段动画 ----
+   三个阶段由 #fs-qr 的 data-stage 驱动（preparing / waiting / found / error），
+   JS 只改一个属性，动画全部交给 CSS，避免前后端状态各写一半。
+   加这些动的目的很直接：静止画面会让用户以为「点了没反应」，然后重复点，
+   于是后端堆出多个会话。只要画面在动、秒数在涨，用户就知道该继续等。 */
+/* 出码中：二维码位置换成占位，转圈 + 不定进度条 */
+.plg-qr-ph{
+  display:none;position:absolute;inset:0;z-index:1;
+  align-items:center;justify-content:center;gap:8px;
+  color:var(--ink-3);font-size:12px;background:var(--surface-2);
+}
+#fs-qr[data-stage="preparing"] .plg-qr-ph{display:flex}
+#fs-qr[data-stage="preparing"] .plg-qr img{opacity:0}
+
+/* 转圈：14px，主色顶边，配合不确定进度条 */
+.plg-spin{
+  width:14px;height:14px;flex:none;border-radius:50%;
+  border:2px solid var(--line-2);border-top-color:var(--accent);
+  animation:plg-rotate .8s linear infinite;display:none;
+}
+#fs-qr[data-stage="preparing"] .plg-spin{display:inline-block}
+
+@keyframes plg-rotate{to{transform:rotate(360deg)}}
+
+/* 等待手机确认：扫描光带沿二维码上下走，状态点呼吸 */
+#fs-qr[data-stage="waiting"] .plg-qr::after{
+  content:'';position:absolute;left:10px;right:10px;height:2px;border-radius:2px;
+  background:linear-gradient(90deg,transparent,var(--accent),transparent);
+  box-shadow:0 0 8px 1px var(--accent-tint);
+  animation:plg-scan 2.2s ease-in-out infinite;
+}
+@keyframes plg-scan{
+  0%{top:12%;opacity:0}
+  12%{opacity:1}
+  88%{opacity:1}
+  100%{top:88%;opacity:0}
+}
+#fs-qr[data-stage="waiting"] .plg-qr-line .st i{
+  animation:plg-ping 1.4s ease-out infinite;
+}
+@keyframes plg-ping{
+  0%,100%{transform:scale(1);opacity:1}
+  50%{transform:scale(1.9);opacity:.28}
+}
+
+/* 不定进度条：出码与等待阶段都在跑，表示「后端还在做事」 */
+.plg-wait{
+  height:3px;margin-top:8px;border-radius:3px;overflow:hidden;
+  background:var(--line-2);display:none;
+}
+#fs-qr[data-stage="preparing"] .plg-wait,
+#fs-qr[data-stage="waiting"] .plg-wait{display:block}
+.plg-wait::before{
+  content:'';display:block;width:38%;height:100%;border-radius:3px;
+  background:var(--accent);animation:plg-slide 1.4s ease-in-out infinite;
+}
+@keyframes plg-slide{
+  0%{transform:translateX(-110%)}
+  100%{transform:translateX(300%)}
+}
+
+/* 尊重系统「减少动效」：动画全停，但仍保留秒数文字反馈 */
+@media (prefers-reduced-motion: reduce){
+  #fs-qr[data-stage="waiting"] .plg-qr::after,
+  #fs-qr[data-stage="waiting"] .plg-qr-line .st i,
+  .plg-wait::before,
+  #fs-qr[data-stage="preparing"] .plg-spin{animation:none}
+}
+
+/* 主控制台点行打开的只读明细：控件禁用但仍清晰可读 */
+#plg-tbl tbody tr[data-row]{cursor:pointer}
+#plg-tbl tbody tr[data-row]:hover{background:var(--surface-2)}
+#dw-channel.ro .drawer-body input[disabled],
+#dw-channel.ro .drawer-body select[disabled],
+#dw-channel.ro .drawer-body textarea[disabled]{
+  color:var(--ink);-webkit-text-fill-color:var(--ink);opacity:1;cursor:default;
+  background:var(--surface-2);border-color:var(--line-2);
+}
+#dw-channel.ro .drawer-body button[disabled]{opacity:.55;pointer-events:none}
+#dw-channel.ro .drawer-body .chip[disabled]{cursor:default}
+
+@media (max-width:720px){
+  .plg-bar-in{padding:12px 16px;height:auto;flex-wrap:wrap;gap:10px}
+  .plg-acts{margin-left:0;width:100%}
+  .plg-acts .btn{flex:1}
+}
