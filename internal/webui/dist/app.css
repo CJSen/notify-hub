@@ -285,6 +285,18 @@ svg{display:block}
 .card-body{padding:16px}
 .card-body.tight{padding:12px 16px}
 .card-foot{padding:10px 16px;border-top:1px solid var(--line-2);background:var(--surface-2);border-radius:0 0 var(--r-md) var(--r-md);font-size:12px;color:var(--ink-3)}
+.log-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;row-gap:8px}
+.pager{margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pg-pages{display:flex;align-items:center;gap:3px}
+.pg-num{min-width:27px;height:27px;padding:0 6px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink-2);font-size:12px;font-variant-numeric:tabular-nums;cursor:pointer;box-shadow:var(--sh-1)}
+.pg-num:hover{border-color:var(--line-strong);color:var(--ink)}
+.pg-num.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;box-shadow:none}
+.pg-ellipsis{padding:0 3px;color:var(--ink-4);letter-spacing:2px}
+.pg-jump{display:inline-flex;align-items:center;gap:5px;margin-left:4px;font-size:11.5px;color:var(--ink-3)}
+.pg-input{width:54px;height:27px;padding:0 6px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink);font-size:12px;text-align:center;font-variant-numeric:tabular-nums}
+.pg-input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2px rgba(var(--accent-rgb),.12)}
+.pg-input::-webkit-inner-spin-button,.pg-input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.pg-input{-moz-appearance:textfield}
 
 /* ---------- 栅格 ---------- */
 .grid{display:grid;gap:16px}
@@ -397,6 +409,11 @@ svg{display:block}
 }
 .tbl thead th:first-child{padding-left:16px}
 .tbl thead th:last-child{padding-right:16px}
+/* 投递日志：筛选行嵌在表头内，与列宽严格对齐 */
+#tbl-logs thead tr.filter-row td{padding:6px 10px;background:var(--surface);border-bottom:1px solid var(--line)}
+#tbl-logs thead tr.filter-row td:first-child{padding-left:16px}
+#tbl-logs thead tr.filter-row td:last-child{padding-right:16px}
+#tbl-logs thead tr.filter-row .field{width:100%;height:28px}
 .tbl tbody td{padding:10px 14px;border-bottom:1px solid var(--line-2);vertical-align:middle}
 .tbl tbody td:first-child{padding-left:16px}
 .tbl tbody td:last-child{padding-right:16px}
@@ -489,6 +506,8 @@ tr:hover .row-act .icon-btn,tr:focus-within .row-act .icon-btn{color:var(--ink-2
 .field input,.field select{
   border:none;background:none;height:100%;padding:0;font-size:12.5px;color:var(--ink);min-width:0;
 }
+/* 搜索框填满 field，避免浏览器默认宽度截断较长的 placeholder */
+.field input{flex:1;width:100%}
 .field input::placeholder{color:var(--ink-4)}
 .field:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.12)}
 .field input:focus-visible,.field select:focus-visible{outline:none}

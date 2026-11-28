@@ -1059,6 +1059,20 @@ async function viewFallback(host) {
 
 /* ---------------- 投递日志 ---------------- */
 
+// 页码序列：固定显示前 5 页和末 2 页，当前页附近展开，其余用省略号
+function pagerTokens(cur, total) {
+  if (total <= 9) return Array.from({ length: total }, (_, i) => i + 1);
+  const set = new Set([1, 2, 3, 4, 5, total - 1, total]);
+  for (let p = cur - 1; p <= cur + 1; p++) if (p > 1 && p < total) set.add(p);
+  const nums = [...set].filter((p) => p >= 1 && p <= total).sort((a, b) => a - b);
+  const out = [];
+  nums.forEach((p, i) => {
+    if (i && p - nums[i - 1] > 1) out.push('…');
+    out.push(p);
+  });
+  return out;
+}
+
 async function viewLogs(host) {
   const [ch, gr] = await Promise.all([api('/channels'), api('/groups')]);
   state.channels = ch.channels; state.groups = gr.groups;
@@ -1068,45 +1082,50 @@ async function viewLogs(host) {
       actions: `<button class="btn btn-line" id="log-export">${icon('i-download')}导出 CSV</button>` })}
     <div class="content"><div class="wrap">
       <div class="card">
-        <div class="filters">
-          <div class="field">${icon('i-clock')}<select id="lg-range">
+        <div class="tbl-wrap"><table class="tbl" id="tbl-logs"><thead><tr>
+          <th style="width:11%">时间</th><th style="width:14%">request_id</th><th style="width:12%">target</th>
+          <th style="width:13%">状态</th><th style="width:11%">成功 / 失败 / 跳过</th><th style="width:8%" class="r">耗时</th>
+          <th style="width:9%">来源</th><th style="width:9%">兜底</th><th class="r"></th></tr>
+        <tr class="filter-row">
+          <td><div class="field">${icon('i-clock')}<select id="lg-range">
             <option value="today" ${f.logRange === 'today' ? 'selected' : ''}>今天</option>
             <option value="7d" ${f.logRange === '7d' ? 'selected' : ''}>近 7 天</option>
-            <option value="30d" ${f.logRange === '30d' ? 'selected' : ''}>近 30 天</option></select></div>
-          <div class="field"><select id="lg-target"><option value="">全部 target</option>
+            <option value="30d" ${f.logRange === '30d' ? 'selected' : ''}>近 30 天</option></select></div></td>
+          <td><div class="field">${icon('i-search')}<input placeholder="搜索 id / target" class="mono" style="font-size:11.5px" id="lg-q" value="${esc(f.logQ)}"></div></td>
+          <td><div class="field"><select id="lg-target"><option value="">全部 target</option>
             ${gr.groups.map((g) => `<option value="${esc(g.name)}" ${f.logTarget === g.name ? 'selected' : ''}>${esc(g.name)}（组）</option>`).join('')}
-            ${ch.channels.map((c) => `<option value="${esc(c.name)}" ${f.logTarget === c.name ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
-          <div class="field"><select id="lg-status"><option value="">全部状态</option>
+            ${ch.channels.map((c) => `<option value="${esc(c.name)}" ${f.logTarget === c.name ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div></td>
+          <td><div class="field"><select id="lg-status"><option value="">全部状态</option>
             <option value="ok" ${f.logStatus === 'ok' ? 'selected' : ''}>成功</option>
             <option value="partial_failed" ${f.logStatus === 'partial_failed' ? 'selected' : ''}>部分失败</option>
             <option value="failed" ${f.logStatus === 'failed' ? 'selected' : ''}>全部失败</option>
             <option value="fallback_succeeded" ${f.logStatus === 'fallback_succeeded' ? 'selected' : ''}>兜底成功</option>
-            <option value="rejected" ${f.logStatus === 'rejected' ? 'selected' : ''}>被拒绝</option></select></div>
-          <div class="field"><select id="lg-kind">
-            <option value="" ${f.logKind === '' ? 'selected' : ''}>默认（调用 + 重发 + 自检）</option>
-            <option value="notify" ${f.logKind === 'notify' ? 'selected' : ''}>notify</option>
-            <option value="manual_retry" ${f.logKind === 'manual_retry' ? 'selected' : ''}>manual_retry</option>
-            <option value="probe" ${f.logKind === 'probe' ? 'selected' : ''}>probe</option>
-            <option value="suppressed" ${f.logKind === 'suppressed' ? 'selected' : ''}>suppressed</option></select></div>
-          <div class="field field--grow">${icon('i-search')}<input placeholder="按 request_id 或 target 搜索…" class="mono" style="font-size:11.5px" id="lg-q" value="${esc(f.logQ)}"></div>
-          <button class="btn btn-quiet btn-sm" id="lg-apply">${icon('i-filter')}筛选</button>
-        </div>
-        <div class="tbl-wrap"><table class="tbl" id="tbl-logs"><thead><tr>
-          <th style="width:11%">时间</th><th style="width:14%">request_id</th><th style="width:12%">target</th>
-          <th style="width:13%">状态</th><th style="width:11%">成功 / 失败 / 跳过</th><th style="width:8%" class="r">耗时</th>
-          <th style="width:9%">来源</th><th style="width:9%">兜底</th><th class="r"></th></tr></thead>
+            <option value="rejected" ${f.logStatus === 'rejected' ? 'selected' : ''}>被拒绝</option></select></div></td>
+          <td colspan="2"><div class="field"><select id="lg-kind">
+            <option value="" ${f.logKind === '' ? 'selected' : ''}>默认（调用 + 测试 + 自检）</option>
+            <option value="notify" ${f.logKind === 'notify' ? 'selected' : ''}>API 调用</option>
+            <option value="manual_retry" ${f.logKind === 'manual_retry' ? 'selected' : ''}>测试（重发）</option>
+            <option value="probe" ${f.logKind === 'probe' ? 'selected' : ''}>自检</option>
+            <option value="suppressed" ${f.logKind === 'suppressed' ? 'selected' : ''}>被抑制</option></select></div></td>
+          <td colspan="3" class="r"><button class="btn btn-line btn-sm" id="lg-clear">${icon('i-x')}清除筛选</button></td>
+        </tr></thead>
           <tbody id="lg-rows"><tr><td colspan="9"><div class="hint">加载中…</div></td></tr></tbody></table></div>
-        <div class="card-foot" style="display:flex;align-items:center;gap:10px">
+        <div class="card-foot log-foot">
           <span id="lg-total">—</span>
-          <div style="margin-left:auto;display:flex;gap:4px">
+          <div class="pager" id="lg-pager">
             <button class="btn btn-line btn-sm" id="lg-prev" disabled>上一页</button>
-            <button class="btn btn-line btn-sm" id="lg-next">下一页</button></div></div>
+            <span class="pg-pages" id="lg-pages"></span>
+            <button class="btn btn-line btn-sm" id="lg-next">下一页</button>
+            <span class="pg-jump"><span class="dim">跳至</span>
+              <input id="lg-jump" class="pg-input num" type="number" min="1" step="1" inputmode="numeric" aria-label="跳转页码">
+              <span class="dim">页</span><button class="btn btn-line btn-sm" id="lg-go">跳转</button></span>
+          </div></div>
       </div>
       <div class="inline" style="gap:14px;margin-top:12px;font-size:11.5px;color:var(--ink-3)">
         <span class="inline" style="gap:5px"><span class="dot dot--ok"></span>成功</span>
         <span class="inline" style="gap:5px"><span class="dot dot--warn"></span>部分失败 / 被抑制</span>
         <span class="inline" style="gap:5px"><span class="dot dot--err"></span>全部失败</span>
-        <span style="margin-left:auto">默认展示 notify / manual_retry / probe（自检）；suppressed 需在类型筛选器中显式选择</span></div>
+        <span style="margin-left:auto">默认展示 API 调用 / 测试（重发）/ 自检；「被抑制」需在类型筛选器中显式选择</span></div>
     </div></div></section>`;
 
   const load = async (page = 1) => {
@@ -1117,11 +1136,31 @@ async function viewLogs(host) {
     if (f.logQ) qs.set('q', f.logQ);
     const d = await api('/messages?' + qs.toString());
     state.logs = d;
-    $('#lg-total').innerHTML = `共 <b class="num" style="color:var(--ink)">${fmtNum(d.total)}</b> 条 · 第 ${(d.page - 1) * d.page_size + 1} – ${Math.min(d.page * d.page_size, d.total)} 条 · 每页 ${d.page_size}`;
-    $('#lg-prev').disabled = d.page <= 1;
-    $('#lg-next').disabled = d.page * d.page_size >= d.total;
-    $('#lg-prev').onclick = () => load(d.page - 1);
-    $('#lg-next').onclick = () => load(d.page + 1);
+    const pages = Math.max(1, Math.ceil(d.total / d.page_size));
+    const cur = Math.min(Math.max(1, d.page), pages);
+    $('#lg-total').innerHTML = `共 <b class="num" style="color:var(--ink)">${fmtNum(d.total)}</b> 条 · 第 ${(cur - 1) * d.page_size + 1} – ${Math.min(cur * d.page_size, d.total)} 条 · 每页 ${d.page_size} · 共 ${pages} 页`;
+    $('#lg-pages').innerHTML = pagerTokens(cur, pages).map((p) =>
+      p === '…' ? '<span class="pg-ellipsis">…</span>'
+        : `<button class="pg-num${p === cur ? ' on' : ''}" data-page="${p}" title="第 ${p} 页">${p}</button>`).join('');
+    $$('#lg-pages [data-page]').forEach((b) => { b.onclick = () => load(Number(b.dataset.page)); });
+    $('#lg-prev').disabled = cur <= 1;
+    $('#lg-next').disabled = cur >= pages;
+    $('#lg-prev').onclick = () => load(cur - 1);
+    $('#lg-next').onclick = () => load(cur + 1);
+    const jump = $('#lg-jump');
+    jump.max = String(pages);
+    jump.placeholder = String(cur);
+    const jumpTo = () => {
+      const raw = jump.value.trim();
+      if (!raw) return;
+      const n = Number(raw);
+      if (!Number.isFinite(n)) return;
+      const p = Math.min(pages, Math.max(1, Math.floor(n)));
+      jump.value = '';
+      load(p);
+    };
+    $('#lg-go').onclick = jumpTo;
+    jump.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); jumpTo(); } };
     const items = d.items || [];
     $('#lg-rows').innerHTML = items.length ? items.map((m) => `<tr data-row="${esc(m.id)}">
       <td class="num muted">${fmtTime(m.created_at)}</td>
@@ -1147,13 +1186,27 @@ async function viewLogs(host) {
     };
   };
 
-  $('#lg-apply').addEventListener('click', () => {
+  // 即时筛选：每个筛选项变化后自动应用，无需点按钮
+  const apply = () => {
     f.logRange = $('#lg-range').value; f.logTarget = $('#lg-target').value;
     f.logStatus = $('#lg-status').value; f.logKind = $('#lg-kind').value;
     f.logQ = $('#lg-q').value.trim();
     load(1);
+  };
+  ['lg-range', 'lg-target', 'lg-status', 'lg-kind'].forEach((id) => {
+    $('#' + id).addEventListener('change', apply);
   });
-  $('#lg-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#lg-apply').click(); });
+  let qTimer = null;
+  $('#lg-q').addEventListener('input', () => {
+    clearTimeout(qTimer); qTimer = setTimeout(apply, 250); // 输入防抖，避免逐字请求
+  });
+  $('#lg-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(qTimer); apply(); } });
+  $('#lg-clear').addEventListener('click', () => {
+    f.logRange = 'today'; f.logTarget = ''; f.logStatus = ''; f.logKind = ''; f.logQ = '';
+    $('#lg-range').value = 'today'; $('#lg-target').value = ''; $('#lg-status').value = '';
+    $('#lg-kind').value = ''; $('#lg-q').value = '';
+    load(1);
+  });
   $('#log-export').addEventListener('click', () => {
     const qs = new URLSearchParams({ range: f.logRange });
     if (f.logTarget) qs.set('target', f.logTarget);
