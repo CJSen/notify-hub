@@ -332,3 +332,23 @@ func TestHotReloadConfigVersion(t *testing.T) {
 	}
 	_ = time.Now
 }
+
+func TestNewIDFormat(t *testing.T) {
+	id := store.NewID()
+	if len(id) != 30 {
+		t.Fatalf("want 30 chars, got %d: %s", len(id), id)
+	}
+	if !strings.HasPrefix(id, "NH") {
+		t.Fatalf("want NH prefix, got %s", id)
+	}
+	ts := id[2:20]
+	if _, err := time.ParseInLocation("20060102T150405000", ts, time.Local); err != nil {
+		t.Fatalf("invalid local timestamp %q: %v", ts, err)
+	}
+	const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+	for _, c := range id[20:] {
+		if !strings.ContainsRune(alphabet, c) {
+			t.Fatalf("invalid suffix char %q in %s", c, id)
+		}
+	}
+}

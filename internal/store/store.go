@@ -2,17 +2,16 @@ package store
 
 import (
 	"context"
+	cryptorand "crypto/rand"
 	"database/sql"
 	_ "embed"
+	"encoding/base32"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"time"
-
-	"github.com/oklog/ulid/v2"
-	"math/rand"
 
 	_ "modernc.org/sqlite"
 )
@@ -105,10 +104,23 @@ func backup(dbPath string) error {
 
 // --- 小工具 ---
 
-var entropy = rand.New(rand.NewSource(time.Now().UnixNano()))
+// Crockford Base32：去掉 I/L/O/U，避免肉眼混淆。
+var idEncoding = base32.NewEncoding("0123456789ABCDEFGHJKMNPQRSTVWXYZ").WithPadding(base32.NoPadding)
 
+const (
+	idPrefix      = "NH"
+	idTimeLayout  = "20060102T150405000"
+	idSuffixChars = 10 // 50 bit 随机数
+)
+
+// NewID 生成可读 ID：NH + 本地时间(毫秒) + 随机后缀。
+// 例如：NH20261128T122239577K7Q9X2ABCD
 func NewID() string {
-	return ulid.MustNew(ulid.Timestamp(time.Now()), entropy).String()
+	buf := make([]byte, 7) // 56 bit → 12 个 base32 字符，取前 10 个
+	if _, err := cryptorand.Read(buf); err != nil {
+		panic(fmt.Sprintf("generate id entropy: %v", err))
+	}
+	return idPrefix + time.Now().Format(idTimeLayout) + idEncoding.EncodeToString(buf)[:idSuffixChars]
 }
 
 func now() int64 { return time.Now().Unix() }
