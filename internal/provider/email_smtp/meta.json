@@ -1,0 +1,10 @@
+{
+  "name": "email_smtp",
+  "display_name": "邮箱 SMTP",
+  "short_name": "MAIL",
+  "description": "通过任意 SMTP 服务器发送邮件通知（STARTTLS / SSL / 明文，支持多收件人）",
+  "version": "1.0.0",
+  "category": "mail",
+  "channel_type": "email_smtp",
+  "generate": true
+}

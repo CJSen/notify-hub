@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>邮箱 SMTP · notify-hub</title>
+<!-- 复用主控制台的设计系统（公共样式），本插件只补充页面骨架样式 -->
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="plg-bar">
+  <div class="plg-bar-in">
+    <a class="plg-back" href="/"><svg class="i"><use href="/assets/icons.svg#i-home"/></svg><span>控制台</span></a>
+    <div class="plg-title">
+      <span class="tbadge">MAIL</span>
+      <h1>邮箱 SMTP</h1>
+      <span class="plg-ver" id="plg-ver"></span>
+    </div>
+    <div class="plg-acts">
+      <button class="btn btn-line" id="plg-refresh"><svg><use href="/assets/icons.svg#i-refresh"/></svg>刷新</button>
+      <button class="btn btn-primary" id="plg-add"><svg><use href="/assets/icons.svg#i-plus"/></svg>新增通道</button>
+    </div>
+  </div>
+</header>
+
+<main class="plg-main">
+  <div class="wrap">
+    <p class="plg-sub">通过任意 SMTP 服务器发信。标题作为 Subject，正文按 <span class="mono" style="font-size:10.5px">content</span> 组装（不含标题行），链接附在末尾。密码 / 授权码用 AES-256-GCM 加密存储，保存后不可回读。</p>
+    <div class="card">
+      <div class="plg-card-head">
+        <div>
+          <h3>已接入通道</h3>
+          <span class="sub" id="plg-count">—</span>
+        </div>
+        <div class="plg-hint">一个通道 = 一个发件账号 + 一组收件人</div>
+      </div>
+      <div class="tbl-wrap"><table class="tbl" id="plg-tbl"><thead><tr>
+        <th style="width:24%">通道</th><th style="width:28%">收件人</th><th style="width:20%">服务器</th>
+        <th style="width:14%">状态</th><th style="width:8%">启用</th>
+        <th class="r" style="width:16%">操作</th></tr></thead>
+        <tbody id="plg-rows"></tbody></table></div>
+      <div class="card-foot">投递状态、失败原因与重试都在控制台的「投递日志」里查看。</div>
+    </div>
+    <div class="notice notice--plain" style="margin-top:14px"><svg><use href="/assets/icons.svg#i-info"/></svg>
+      <div><b>进垃圾箱是邮件通道的主要风险：</b>QQ / 163 等邮箱必须使用「授权码」而非登录密码；自建域名建议在 DNS 里配好 SPF、DKIM 与 DMARC。多数服务商有每日发信配额，本地令牌桶默认 10 条/分。</div></div>
+  </div>
+</main>
+
+<!-- 遮罩 -->
+<div class="scrim" id="scrim" data-close></div>
+
+<!-- 抽屉：通道表单 -->
+<div class="drawer drawer--wide" id="dw-channel" role="dialog" aria-modal="true" aria-labelledby="dw-channel-t">
+  <div class="drawer-head">
+    <div style="flex:1">
+      <h2 id="dw-channel-t">新增邮件通道</h2>
+      <p>保存前会自动校验必填参数；密码留空表示不修改。</p>
+    </div>
+    <button class="icon-btn" data-close aria-label="关闭"><svg><use href="/assets/icons.svg#i-x"/></svg></button>
+  </div>
+  <div class="drawer-body">
+    <div class="form-grid">
+      <div class="f">
+        <label for="pf-name">通道名称 <span class="req">*</span></label>
+        <input class="input" id="pf-name" autocomplete="off" maxlength="64" placeholder="mail-ops">
+        <span class="hint">1–64 字符，与分组名共用命名空间，全局唯一。</span>
+      </div>
+
+      <div class="f">
+        <span class="f-label">所属分组 <span class="tag">可选 · 多选</span></span>
+        <div class="chips" id="pf-groups"></div>
+        <span class="hint">选中后调用方把 <span class="mono" style="font-size:10.5px">target</span> 写成组名即可一次送达组内所有通道。</span>
+      </div>
+
+      <div class="form-grid c2">
+        <div class="f">
+          <label for="pf-host">SMTP 服务器 <span class="req">*</span></label>
+          <input class="input mono" id="pf-host" autocomplete="off" spellcheck="false" placeholder="smtp.qq.com" style="font-size:12px">
+          <span class="hint">只填域名或 IP，不要带 <span class="mono" style="font-size:10.5px">smtp://</span> 或路径。</span>
+        </div>
+        <div class="f">
+          <label for="pf-port">端口 <span class="req">*</span></label>
+          <div class="input-group combo">
+            <input class="input num" id="pf-port" placeholder="587" min="1" max="65535" autocomplete="off">
+            <select class="select" id="pf-tls" aria-label="加密方式">
+              <option value="starttls">STARTTLS</option>
+              <option value="ssl">SSL / 隐式 TLS</option>
+              <option value="none">不加密</option>
+            </select>
+          </div>
+          <span class="hint" id="pf-port-hint">STARTTLS 常用 587，SSL 常用 465，不加密常用 25。</span>
+        </div>
+      </div>
+
+      <div class="form-grid c2">
+        <div class="f">
+          <label for="pf-user">用户名</label>
+          <input class="input mono" id="pf-user" autocomplete="off" spellcheck="false" placeholder="notify@example.com" style="font-size:12px">
+          <span class="hint">多数邮箱就是完整地址；内网中继无认证时留空。</span>
+        </div>
+        <div class="f">
+          <label for="pf-pass">密码 / 授权码</label>
+          <div class="input-group">
+            <input class="input mono" id="pf-pass" type="password" autocomplete="new-password" spellcheck="false" placeholder="********" style="font-size:12px">
+            <button class="addon-btn" id="pf-pass-eye" type="button" title="显示密码" aria-label="显示密码" aria-pressed="false"><svg><use href="/assets/icons.svg#i-eye"/></svg></button>
+          </div>
+          <div class="inline" style="gap:6px;margin-top:6px">
+            <button class="btn btn-line btn-sm" id="pf-probe" type="button">检测连接</button>
+            <span class="plg-botstate hint" id="pf-probe-state"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-grid c2">
+        <div class="f">
+          <label for="pf-from">发件人地址 <span class="req">*</span></label>
+          <input class="input mono" id="pf-from" autocomplete="off" spellcheck="false" placeholder="notify@example.com" style="font-size:12px">
+          <span class="hint">留空则回落到用户名。多数服务商要求它与登录账号一致，否则会被拒。</span>
+        </div>
+        <div class="f">
+          <label for="pf-from-name">发件人名称</label>
+          <input class="input" id="pf-from-name" autocomplete="off" maxlength="64" placeholder="notify-hub">
+          <span class="hint">收件箱里显示的名字，可留空。</span>
+        </div>
+      </div>
+
+      <div class="f">
+        <label for="pf-to">收件人 <span class="req">*</span></label>
+        <input class="input mono" id="pf-to" autocomplete="off" spellcheck="false" placeholder="ops@example.com, oncall@example.com" style="font-size:12px">
+        <span class="hint">多个用逗号、分号或空格分隔，最多 20 个。</span>
+      </div>
+
+      <div class="f">
+        <label for="pf-cc">抄送（可选）</label>
+        <input class="input mono" id="pf-cc" autocomplete="off" spellcheck="false" placeholder="lead@example.com" style="font-size:12px">
+        <span class="hint">同样支持多个；抄送人不会出现在 To 里。</span>
+      </div>
+
+      <div class="form-grid c2">
+        <div class="f">
+          <label for="pf-prefix">主题前缀（可选）</label>
+          <input class="input" id="pf-prefix" autocomplete="off" maxlength="40" placeholder="[prod] ">
+          <span class="hint">拼在 Subject 最前面，用来区分环境。</span>
+        </div>
+        <div class="f">
+          <label for="pf-format">正文格式</label>
+          <select class="select" id="pf-format">
+            <option value="text">纯文本（text/plain）</option>
+            <option value="html">HTML + 纯文本（multipart）</option>
+          </select>
+          <span class="hint">HTML 会额外生成一份保留换行、链接可点的正文；纯文本更不易进垃圾箱。</span>
+        </div>
+      </div>
+
+      <div class="form-grid c2">
+        <div class="f">
+          <label for="pf-timeout">单次超时</label>
+          <div class="input-group">
+            <input class="input num" id="pf-timeout" value="0" min="0" max="60">
+            <span class="addon">秒</span>
+          </div>
+          <span class="hint">留空或 0 表示沿用全局设置。</span>
+        </div>
+        <div class="f">
+          <label for="pf-rate">本地令牌桶速率</label>
+          <div class="input-group">
+            <input class="input num" id="pf-rate" value="10" min="0" step="0.1">
+            <span class="addon">封 / 分</span>
+          </div>
+          <span class="hint" id="pf-rate-hint">平台无明确上限，默认 10 封/分，避免被判为垃圾邮件源。</span>
+        </div>
+      </div>
+
+      <label class="check">
+        <input type="checkbox" id="pf-skip-verify">
+        <span>跳过 TLS 证书校验<p class="hint" style="margin-top:1px">仅限自建服务器的自签证书。公网邮箱不要勾选。</p></span>
+      </label>
+
+      <div class="f" style="padding-top:16px;border-top:1px solid var(--line-2)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <span class="f-label">调用示例</span>
+          <button class="btn btn-quiet btn-sm" id="pf-curl-copy" type="button" data-keep><svg><use href="/assets/icons.svg#i-copy"/></svg>复制 curl</button>
+        </div>
+        <div class="code" id="pf-curl" style="font-size:10.5px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere"></div>
+        <span class="hint">把 <span class="mono" style="font-size:10.5px">$NH_TOKEN</span> 换成 Token 页的值；<span class="mono" style="font-size:10.5px">title</span> 会成为邮件主题，返回 <span class="mono" style="font-size:10.5px">errcode=0</span> 即已送达。</span>
+      </div>
+
+      <label class="check" style="margin-top:2px">
+        <input type="checkbox" id="pf-enabled" checked>
+        <span>启用该通道<p class="hint" style="margin-top:1px">关闭后仍保留配置，调用时记 <span class="mono" style="font-size:11px">skipped</span>，不计为失败。</p></span>
+      </label>
+    </div>
+  </div>
+  <div class="drawer-foot">
+    <button class="btn btn-quiet" data-close>取消</button>
+    <div class="spacer"></div>
+    <button class="btn btn-line" id="pf-send-test">试发一封</button>
+    <button class="btn btn-line" id="pf-test">保存并测试</button>
+    <button class="btn btn-primary" id="pf-save">保存通道</button>
+  </div>
+</div>
+
+<!-- 弹窗：通用确认 -->
+<div class="modal" id="md-confirm" role="dialog" aria-modal="true">
+  <div class="modal-head">
+    <h2 id="md-confirm-t">确认操作</h2>
+    <p id="md-confirm-d"></p>
+  </div>
+  <div class="modal-foot">
+    <button class="btn btn-quiet" data-close>取消</button>
+    <button class="btn btn-danger" id="md-confirm-ok">确认</button>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<!-- 公共工具由主控提供：请求/CSRF/toast/浮层/只读态/嵌入适配 -->
+<script src="/assets/plugin.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
