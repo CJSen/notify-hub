@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>钉钉机器人 · notify-hub</title>
+<!-- 设计令牌与公共组件（按钮/表格/抽屉/输入）来自主控，插件只补页面骨架 -->
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="plg-bar">
+  <div class="plg-bar-in">
+    <a class="plg-back" href="/"><svg class="i"><use href="/assets/icons.svg#i-home"/></svg><span>控制台</span></a>
+    <div class="plg-title">
+      <span class="tbadge">钉钉</span>
+      <h1>钉钉机器人</h1>
+      <span class="plg-ver" id="plg-ver"></span>
+    </div>
+    <div class="plg-acts">
+      <button class="btn btn-line" id="plg-refresh"><svg><use href="/assets/icons.svg#i-refresh"/></svg>刷新</button>
+      <button class="btn btn-primary" id="plg-add"><svg><use href="/assets/icons.svg#i-plus"/></svg>新增通道</button>
+    </div>
+  </div>
+</header>
+
+<main class="plg-main">
+  <div class="wrap">
+    <p class="plg-sub">走钉钉「企业内部应用机器人」：用 AppKey / AppSecret 换 accessToken，再按 openConversationId 发群、按 userId 发单聊。扫一次码就能把应用建好并拿到 Client ID / Secret——比起在开发者后台逐项复制，省掉「建应用 → 开机器人能力 → 发布」这一串。</p>
+    <div class="card">
+      <div class="plg-card-head">
+        <div>
+          <h3>已接入通道</h3>
+          <span class="sub" id="plg-count">—</span>
+        </div>
+        <div class="plg-hint">一个通道 = 一个群或一个成员</div>
+      </div>
+      <div class="tbl-wrap"><table class="tbl" id="plg-tbl"><thead><tr>
+        <th style="width:26%">通道</th><th style="width:24%">接收目标</th>
+        <th style="width:16%">AppKey</th><th style="width:14%">状态</th>
+        <th style="width:10%">启用</th><th class="r" style="width:10%">操作</th></tr></thead>
+        <tbody id="plg-rows"></tbody></table></div>
+      <div class="card-foot">投递记录、失败原因与重试都在控制台的「投递日志」里查看。invalid.openConversationId 表示群 id 不对，staffId.notExisted 表示 userId 不在应用可见范围内。</div>
+    </div>
+  </div>
+</main>
+
+<div class="scrim" id="scrim" data-close></div>
+
+<div class="drawer drawer--wide" id="dw-channel" role="dialog" aria-modal="true" aria-labelledby="dw-channel-t">
+  <div class="drawer-head">
+    <div style="flex:1">
+      <h2 id="dw-channel-t">新增通道</h2>
+      <p>扫一次码就能把应用建好并拿到凭证；也可以手填。凭证只用来换 token，不会随消息发出。</p>
+    </div>
+    <button class="icon-btn" data-close aria-label="关闭"><svg><use href="/assets/icons.svg#i-x"/></svg></button>
+  </div>
+  <div class="drawer-body">
+    <div class="form-grid">
+      <div class="f">
+        <label for="pf-name">通道名称 <span class="req">*</span></label>
+        <input class="input" id="pf-name" autocomplete="off" maxlength="64" placeholder="研发群告警">
+        <span class="hint">1–64 字符，与分组名共用命名空间，全局唯一。</span>
+      </div>
+
+      <div class="f">
+        <span class="f-label">所属分组 <span class="tag">可选 · 多选</span></span>
+        <div class="chips" id="pf-groups"></div>
+        <span class="hint">选中后调用方把 <span class="mono" style="font-size:10.5px">target</span> 写成组名即可一次送达组内所有通道。</span>
+      </div>
+
+      <div class="f">
+        <span class="f-label">接收方式 <span class="req">*</span></span>
+        <div class="seg seg--lg" style="width:100%;justify-content:stretch" id="pf-target-type">
+          <button type="button" data-tt="user" class="on" style="flex:1">单聊</button>
+          <button type="button" data-tt="group" style="flex:1">群聊</button>
+        </div>
+        <span class="hint" id="pf-target-hint">单聊：消息发到某个成员的机器人会话，需要应用对该成员可见。</span>
+      </div>
+
+      <div class="f">
+        <label for="pf-app-key">AppKey（Client ID） <span class="req">*</span></label>
+        <div class="input-group">
+          <input class="input mono" id="pf-app-key" autocomplete="off" spellcheck="false" style="font-size:12px" placeholder="dingxxxxxxxxxxxxxxxx">
+          <button class="addon-btn" id="pf-verify" type="button" style="width:78px;font-size:11.5px;color:var(--ink-2)">检测凭证</button>
+        </div>
+        <div class="inline" style="gap:6px;margin-top:6px">
+          <button class="btn btn-line btn-sm" id="pf-register" type="button">扫码创建应用</button>
+        </div>
+        <span class="hint" id="pf-verify-state">也可以扫码自动创建：手机钉钉扫一下并确认，Client ID / Secret 会一起填好。检测只验证凭证能否换到 accessToken。</span>
+      </div>
+
+      <div class="f">
+        <label for="pf-app-secret">AppSecret（Client Secret） <span class="req">*</span></label>
+        <input class="input mono" id="pf-app-secret" type="password" autocomplete="new-password" spellcheck="false" style="font-size:12px" placeholder="开发者后台可查看">
+        <span class="hint">密钥不回填明文：保存后再编辑时留空表示不修改。</span>
+      </div>
+
+      <div class="f">
+        <label for="pf-target-id"><span id="pf-target-label">userId（staffId）</span> <span class="req">*</span></label>
+        <div class="input-group">
+          <input class="input mono" id="pf-target-id" autocomplete="off" spellcheck="false" style="font-size:12px" placeholder="manager4220">
+          <button class="addon-btn" id="pf-find" type="button" style="width:86px;font-size:11.5px;color:var(--ink-2)">自动发现</button>
+        </div>
+        <span class="hint" id="pf-target-id-hint">成员 userId：钉钉管理后台「通讯录 → 成员详情」可查看；若扫码创建时钉钉回传了扫码人身份，这里会自动填好。</span>
+      </div>
+
+      <div class="form-grid c2">
+        <div class="f">
+          <label for="pf-robot-code">robotCode</label>
+          <input class="input mono" id="pf-robot-code" autocomplete="off" spellcheck="false" style="font-size:12px" placeholder="留空则等于 AppKey">
+          <span class="hint">应用机器人默认与 AppKey 相同；在应用后台「消息推送」另建的机器人才需要单独填。</span>
+        </div>
+        <div class="f">
+          <span class="f-label">消息格式</span>
+          <div class="seg seg--lg" style="width:100%;justify-content:stretch" id="pf-msg-type">
+            <button type="button" data-mt="markdown" class="on" style="flex:1">Markdown</button>
+            <button type="button" data-mt="text" style="flex:1">纯文本</button>
+          </div>
+          <span class="hint" id="pf-msg-type-hint">Markdown 会保留标题与格式；纯文本原样发送，不会解释任何语法。</span>
+        </div>
+      </div>
+
+      <div class="form-grid c2">
+        <div class="f">
+          <label for="pf-rate">本地令牌桶速率</label>
+          <div class="input-group">
+            <input class="input num" id="pf-rate" value="20" min="0" step="0.1">
+            <span class="addon">条 / 分</span>
+          </div>
+          <span class="hint">钉钉机器人侧约 20 条/分，只能调低。</span>
+        </div>
+        <div class="f">
+          <label for="pf-timeout">单次超时</label>
+          <div class="input-group">
+            <input class="input num" id="pf-timeout" value="0" min="0" max="60">
+            <span class="addon">秒</span>
+          </div>
+          <span class="hint">0 表示沿用全局设置。</span>
+        </div>
+      </div>
+
+      <label class="check" style="margin-top:2px">
+        <input type="checkbox" id="pf-enabled" checked>
+        <span>启用该通道<p class="hint" style="margin-top:1px">关闭后仍保留配置，调用时记 <span class="mono" style="font-size:11px">skipped</span>，不计为失败。</p></span>
+      </label>
+    </div>
+  </div>
+  <div class="drawer-foot">
+    <button class="btn btn-quiet" data-close>取消</button>
+    <div class="spacer"></div>
+    <button class="btn btn-line" id="pf-send-test">试发一条</button>
+    <button class="btn btn-line" id="pf-test">保存并测试</button>
+    <button class="btn btn-primary" id="pf-save">保存通道</button>
+  </div>
+</div>
+
+<!-- 弹窗：扫码创建应用（登录钉钉 + 建应用，一次拿到 Client ID / Secret） -->
+<div class="modal" id="dt-qr" role="dialog" aria-modal="true" aria-labelledby="dt-qr-t" data-stage="preparing">
+  <div class="modal-head">
+    <h2 id="dt-qr-t">扫码创建应用</h2>
+    <p id="dt-qr-d">用手机钉钉扫码并在手机上确认，凭证会自动填好。</p>
+  </div>
+  <div class="modal-body">
+    <div class="plg-qr" id="dt-qr-box">
+      <img id="dt-qr-img" alt="钉钉扫码" width="200" height="200">
+      <div class="plg-qr-ph"><span class="plg-spin"></span><span>正在生成二维码…</span></div>
+    </div>
+    <div class="inline plg-qr-line" style="gap:8px;margin-top:10px;align-items:center">
+      <span class="plg-spin"></span>
+      <span class="st st--info"><i></i><span id="dt-qr-state">正在生成二维码…</span></span>
+    </div>
+    <div class="plg-wait" id="dt-qr-bar"></div>
+    <span class="hint" style="display:block;margin-top:8px" id="dt-qr-tip">二维码 15 分钟内有效。</span>
+    <div class="inline" style="gap:8px;margin-top:8px">
+      <a class="btn btn-quiet btn-sm" id="dt-qr-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none"><svg><use href="/assets/icons.svg#i-arrow"/></svg>在浏览器打开</a>
+    </div>
+  </div>
+  <div class="modal-foot">
+    <button class="btn btn-quiet" id="dt-qr-retry" type="button" style="display:none">重新生成</button>
+    <div class="spacer"></div>
+    <button class="btn btn-line" id="dt-qr-close" type="button">关闭</button>
+  </div>
+</div>
+
+<!-- 弹窗：群 ID 自动发现（临时连 Stream，在群里 @ 机器人一句就回填） -->
+<div class="modal" id="dt-find" role="dialog" aria-modal="true" aria-labelledby="dt-find-t" data-stage="connecting">
+  <div class="modal-head">
+    <h2 id="dt-find-t">自动发现群会话 ID</h2>
+    <p id="dt-find-d">不用复制粘贴：在群里 @ 机器人一句，这里会把群 ID 和群名捡回来。</p>
+  </div>
+  <div class="modal-body">
+    <div class="plg-radar">
+      <span class="plg-radar-c"></span>
+      <span class="plg-radar-c plg-radar-c2"></span>
+      <span class="plg-spin"></span>
+    </div>
+    <div class="inline" style="gap:8px;margin-top:6px;align-items:center;justify-content:center">
+      <span class="st st--info"><i></i><span id="dt-find-state">正在连接钉钉…</span></span>
+    </div>
+    <ol class="plg-steps">
+      <li>把机器人加进目标群：群设置 → 智能群助手 → 添加机器人</li>
+      <li>在群里 @机器人 随便发一句话</li>
+      <li>识别到群后自动填进表单，点「保存通道」即可</li>
+    </ol>
+    <span class="hint" id="dt-find-hint" style="display:block;margin-top:6px"></span>
+    <span class="hint" id="dt-find-tip" style="display:block;margin-top:2px">最多等 150 秒。</span>
+  </div>
+  <div class="modal-foot">
+    <button class="btn btn-quiet" id="dt-find-retry" type="button" style="display:none">重新监听</button>
+    <div class="spacer"></div>
+    <button class="btn btn-line" id="dt-find-close" type="button">关闭</button>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+<!-- 公共工具由主控提供：请求/CSRF/toast/浮层/只读态/嵌入适配 -->
+<script src="/assets/plugin.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

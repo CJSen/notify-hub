@@ -1,0 +1,154 @@
+/* 钉钉机器人插件页的骨架样式。
+   设计令牌与公共组件（card / tbl / btn / drawer / form-grid / seg）全部来自
+   /assets/app.css，这里只补顶部栏与内容区，互不影响其他 Provider。 */
+
+.plg-bar{
+  position:sticky;top:0;z-index:50;
+  background:var(--surface);border-bottom:1px solid var(--line);
+}
+.plg-bar-in{
+  max-width:1260px;margin:0 auto;padding:0 32px;height:60px;
+  display:flex;align-items:center;gap:18px;
+}
+.plg-back{
+  display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px 0 8px;
+  border:1px solid var(--line);border-radius:8px;background:var(--surface);
+  color:var(--ink-2);font-size:12.5px;box-shadow:var(--sh-1);
+}
+.plg-back:hover{color:var(--ink);border-color:var(--line-strong)}
+.plg-back .i{width:14px;height:14px;opacity:.75}
+.plg-title{display:flex;align-items:center;gap:9px;min-width:0}
+.plg-title h1{font-size:15.5px;font-weight:650;letter-spacing:-.015em;white-space:nowrap}
+.plg-ver{
+  font-family:var(--mono);font-size:10.5px;color:var(--ink-4);
+  padding:1px 6px;border:1px solid var(--line-2);border-radius:999px;background:var(--surface-2);
+}
+.plg-acts{margin-left:auto;display:flex;align-items:center;gap:8px}
+
+.plg-main{padding:22px 0 72px}
+.plg-sub{font-size:12.5px;color:var(--ink-3);margin-bottom:14px;max-width:820px;line-height:1.65}
+
+.plg-card-head{
+  display:flex;align-items:center;gap:12px;
+  padding:13px 16px;border-bottom:1px solid var(--line-2);
+}
+.plg-card-head h3{font-size:13px;font-weight:600;letter-spacing:-.01em}
+.plg-card-head .sub{font-size:11.5px;color:var(--ink-3)}
+.plg-hint{margin-left:auto;font-size:11.5px;color:var(--ink-4)}
+
+.plg-empty{padding:28px 0;text-align:center}
+.plg-empty p{font-size:12.5px;color:var(--ink-3);margin-bottom:10px}
+.plg-empty .btn{margin:0 auto}
+
+/* 两个分段控件并排放在同一行时，宽度随容器走 */
+#dw-channel .seg{min-width:0}
+#dw-channel .seg button{white-space:nowrap;font-size:12.5px}
+
+/* 扫码弹层里的二维码容器 */
+.plg-qr{
+  position:relative;overflow:hidden;
+  display:flex;align-items:center;justify-content:center;
+  padding:12px;border:1px solid var(--line-2);border-radius:var(--r-md);background:var(--surface-2);
+}
+.plg-qr img{width:200px;height:200px;display:block;border-radius:6px;background:#fff;transition:opacity .15s}
+
+/* ---- 扫码阶段动画 ----
+   阶段由 #dt-qr 的 data-stage 驱动（preparing / waiting / error），JS 只改一个属性，
+   动画全部交给 CSS。加这些动的目的很直接：静止画面会让用户以为「点了没反应」，
+   然后重复点，于是后端堆出多个会话。只要画面在动、秒数在涨，用户就知道该继续等。 */
+.plg-qr-ph{
+  display:none;position:absolute;inset:0;z-index:1;
+  align-items:center;justify-content:center;gap:8px;
+  color:var(--ink-3);font-size:12px;background:var(--surface-2);
+}
+#dt-qr[data-stage="preparing"] .plg-qr-ph{display:flex}
+#dt-qr[data-stage="preparing"] .plg-qr img{opacity:0}
+
+/* 转圈：14px，主色顶边，配合不定进度条 */
+.plg-spin{
+  width:14px;height:14px;flex:none;border-radius:50%;
+  border:2px solid var(--line-2);border-top-color:var(--accent);
+  animation:plg-rotate .8s linear infinite;display:none;
+}
+#dt-qr[data-stage="preparing"] .plg-spin{display:inline-block}
+
+@keyframes plg-rotate{to{transform:rotate(360deg)}}
+
+/* 等待手机确认：扫描光带沿二维码上下走，状态点呼吸 */
+#dt-qr[data-stage="waiting"] .plg-qr::after{
+  content:'';position:absolute;left:10px;right:10px;height:2px;border-radius:2px;
+  background:linear-gradient(90deg,transparent,var(--accent),transparent);
+  box-shadow:0 0 8px 1px var(--accent-tint);
+  animation:plg-scan 2.2s ease-in-out infinite;
+}
+@keyframes plg-scan{
+  0%{top:12%;opacity:0}
+  12%{opacity:1}
+  88%{opacity:1}
+  100%{top:88%;opacity:0}
+}
+#dt-qr[data-stage="waiting"] .plg-qr-line .st i{
+  animation:plg-ping 1.4s ease-out infinite;
+}
+@keyframes plg-ping{
+  0%,100%{transform:scale(1);opacity:1}
+  50%{transform:scale(1.9);opacity:.28}
+}
+
+/* 不定进度条：出码与等待阶段都在跑，表示「后端还在做事」 */
+.plg-wait{
+  height:3px;margin-top:8px;border-radius:3px;overflow:hidden;
+  background:var(--line-2);display:none;
+}
+#dt-qr[data-stage="preparing"] .plg-wait,
+#dt-qr[data-stage="waiting"] .plg-wait{display:block}
+.plg-wait::before{
+  content:'';display:block;width:38%;height:100%;border-radius:3px;
+  background:var(--accent);animation:plg-slide 1.4s ease-in-out infinite;
+}
+@keyframes plg-slide{
+  0%{transform:translateX(-110%)}
+  100%{transform:translateX(300%)}
+}
+
+/* 尊重系统「减少动效」：动画全停，但仍保留秒数文字反馈 */
+@media (prefers-reduced-motion: reduce){
+  #dt-qr[data-stage="waiting"] .plg-qr::after,
+  #dt-qr[data-stage="waiting"] .plg-qr-line .st i,
+  .plg-wait::before,
+  .plg-spin{animation:none}
+}
+
+/* 主控制台点行打开的只读明细：控件禁用但仍清晰可读 */
+#plg-tbl tbody tr[data-row]{cursor:pointer}
+#plg-tbl tbody tr[data-row]:hover{background:var(--surface-2)}
+#dw-channel.ro .drawer-body input[disabled],
+#dw-channel.ro .drawer-body select[disabled],
+#dw-channel.ro .drawer-body textarea[disabled]{
+  color:var(--ink);-webkit-text-fill-color:var(--ink);opacity:1;cursor:default;
+  background:var(--surface-2);border-color:var(--line-2);
+}
+#dw-channel.ro .drawer-body button[disabled]{opacity:.55;pointer-events:none}
+#dw-channel.ro .drawer-body .chip[disabled]{cursor:default}
+
+@media (max-width:720px){
+  .plg-bar-in{padding:12px 16px;height:auto;flex-wrap:wrap;gap:10px}
+  .plg-acts{margin-left:0;width:100%}
+  .plg-acts .btn{flex:1}
+}
+
+/* 群 ID 自动发现：雷达脉冲表示「正在听」，找到或出错就停下 */
+.plg-radar{position:relative;height:124px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.plg-radar-c{
+  position:absolute;width:62px;height:62px;border-radius:50%;
+  border:1px solid var(--line-strong);animation:plg-radar 2.4s ease-out infinite;
+}
+.plg-radar-c2{animation-delay:1.2s}
+.plg-radar .plg-spin{display:inline-block;position:relative;width:22px;height:22px;border-width:2px}
+@keyframes plg-radar{from{transform:scale(.7);opacity:.85}to{transform:scale(2.4);opacity:0}}
+#dt-find[data-stage="error"] .plg-radar-c,
+#dt-find[data-stage="error"] .plg-radar .plg-spin,
+#dt-find[data-stage="found"] .plg-radar-c,
+#dt-find[data-stage="found"] .plg-radar .plg-spin{animation:none;opacity:0}
+.plg-steps{margin:10px 0 0;padding-left:18px;font-size:12px;color:var(--ink-3);line-height:1.9}
+.plg-steps li::marker{color:var(--ink-4)}
