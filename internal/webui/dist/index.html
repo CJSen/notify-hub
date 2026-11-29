@@ -16,14 +16,14 @@
 <!-- 弹窗：选择渠道平台（每个平台有自己的管理页面） -->
 <div class="modal" id="md-pick-provider" role="dialog" aria-modal="true" aria-labelledby="md-pick-t">
   <div class="modal-head">
-    <h2 id="md-pick-t">选择渠道平台</h2>
-    <p>各平台有独立的管理页面，配置与绑定流程由插件自己负责。</p>
+    <h2 id="md-pick-t" data-i18n="选择渠道平台">选择渠道平台</h2>
+    <p data-i18n="各平台有独立的管理页面，配置与绑定流程由插件自己负责。">各平台有独立的管理页面，配置与绑定流程由插件自己负责。</p>
   </div>
   <div class="modal-body">
     <div class="prov-pick" id="prov-pick"></div>
   </div>
   <div class="modal-foot">
-    <button class="btn btn-quiet" data-close>取消</button>
+    <button class="btn btn-quiet" data-close data-i18n="取消">取消</button>
   </div>
 </div>
 
@@ -31,45 +31,45 @@
 <div class="drawer" id="dw-group" role="dialog" aria-modal="true" aria-labelledby="dw-group-t">
   <div class="drawer-head">
     <div style="flex:1">
-      <h2 id="dw-group-t">新增分组</h2>
-      <p>调用时只需传组名，组内所有启用通道并发投递。</p>
+      <h2 id="dw-group-t" data-i18n="新增分组">新增分组</h2>
+      <p data-i18n="调用时只需传组名，组内所有启用通道并发投递。">调用时只需传组名，组内所有启用通道并发投递。</p>
     </div>
-    <button class="icon-btn" data-close aria-label="关闭"><svg><use href="/assets/icons.svg#i-x"/></svg></button>
+    <button class="icon-btn" data-close data-i18n-title="关闭" aria-label="关闭"><svg><use href="/assets/icons.svg#i-x"/></svg></button>
   </div>
   <div class="drawer-body">
     <div class="form-grid">
       <div class="f">
-        <label for="g-name">组名 <span class="req">*</span></label>
+        <label for="g-name"><span data-i18n="组名">组名</span> <span class="req">*</span></label>
         <input class="input" id="g-name" maxlength="64" placeholder="ops">
-        <span class="hint" id="g-name-hint">与通道名共用命名空间，全局唯一且不区分大小写。</span>
+        <span class="hint" id="g-name-hint" data-i18n="与通道名共用命名空间，全局唯一且不区分大小写。">与通道名共用命名空间，全局唯一且不区分大小写。</span>
       </div>
       <div class="f">
-        <label for="g-desc">备注</label>
-        <input class="input" id="g-desc" placeholder="生产告警主通道">
+        <label for="g-desc" data-i18n="备注">备注</label>
+        <input class="input" id="g-desc" data-i18n-ph="生产告警主通道" placeholder="生产告警主通道">
       </div>
       <div class="f">
-        <span class="f-label">成员通道 <span class="tag tag--accent" id="g-count">0 已选</span></span>
+        <span class="f-label"><span data-i18n="成员通道">成员通道</span> <span class="tag tag--accent" id="g-count" data-i18n="0 已选">0 已选</span></span>
         <div class="field" style="height:32px;margin-bottom:2px">
           <svg><use href="/assets/icons.svg#i-search"/></svg>
-          <input placeholder="搜索通道名" id="g-search" style="flex:1">
+          <input data-i18n-ph="搜索通道名" placeholder="搜索通道名" id="g-search" style="flex:1">
         </div>
         <div class="card" style="box-shadow:none">
           <div class="tbl-wrap">
             <table class="tbl" id="g-members"><tbody></tbody></table>
           </div>
         </div>
-        <span class="hint" id="g-hint">组内启用通道数为 0 时，调用该组返回 <span class="mono" style="font-size:11px">404 / 4003</span>。</span>
+        <span class="hint" id="g-hint" data-i18n-html="组内启用通道数为 0 时，调用该组返回 <span class=&quot;mono&quot; style=&quot;font-size:11px&quot;>404 / 4003</span>。">组内启用通道数为 0 时，调用该组返回 <span class="mono" style="font-size:11px">404 / 4003</span>。</span>
       </div>
     </div>
     <div class="card" style="box-shadow:none;margin-top:14px">
-      <div class="card-head"><h3>调用示例</h3><div class="r"><button class="btn btn-quiet btn-sm" id="g-curl-copy">复制 curl</button></div></div>
+      <div class="card-head"><h3 data-i18n="调用示例">调用示例</h3><div class="r"><button class="btn btn-quiet btn-sm" id="g-curl-copy" data-i18n="复制 curl">复制 curl</button></div></div>
       <div class="card-body" style="padding:12px"><div class="code" id="g-curl" style="font-size:10.5px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere"></div></div>
     </div>
   </div>
   <div class="drawer-foot">
-    <button class="btn btn-quiet" data-close>取消</button>
+    <button class="btn btn-quiet" data-close data-i18n="取消">取消</button>
     <div class="spacer"></div>
-    <button class="btn btn-primary" id="g-save">保存分组</button>
+    <button class="btn btn-primary" id="g-save" data-i18n="保存分组">保存分组</button>
   </div>
 </div>
 
@@ -77,103 +77,104 @@
 <div class="drawer" id="dw-log" role="dialog" aria-modal="true" style="width:min(680px,96vw)">
   <div class="drawer-head">
     <div style="flex:1;min-width:0" id="log-head"></div>
-    <button class="icon-btn" data-close aria-label="关闭"><svg><use href="/assets/icons.svg#i-x"/></svg></button>
+    <button class="icon-btn" data-close data-i18n-title="关闭" aria-label="关闭"><svg><use href="/assets/icons.svg#i-x"/></svg></button>
   </div>
   <div class="drawer-body" id="log-body"></div>
   <div class="drawer-foot">
-    <button class="btn btn-quiet" data-close>关闭</button>
+    <button class="btn btn-quiet" data-close data-i18n="关闭">关闭</button>
     <div class="spacer"></div>
-    <button class="btn btn-line" id="log-retry-all">重发全部通道</button>
-    <button class="btn btn-primary" id="log-retry-failed">仅重发失败通道</button>
+    <button class="btn btn-line" id="log-retry-all" data-i18n="重发全部通道">重发全部通道</button>
+    <button class="btn btn-primary" id="log-retry-failed" data-i18n="仅重发失败通道">仅重发失败通道</button>
   </div>
 </div>
 
 <!-- 弹窗：通用确认 -->
 <div class="modal" id="md-confirm" role="dialog" aria-modal="true">
   <div class="modal-head">
-    <h2 id="md-confirm-t">确认操作</h2>
+    <h2 id="md-confirm-t" data-i18n="确认操作">确认操作</h2>
     <p id="md-confirm-d"></p>
   </div>
   <div class="modal-body" id="md-confirm-body"></div>
   <div class="modal-foot">
-    <button class="btn btn-quiet" data-close>取消</button>
-    <button class="btn btn-danger" id="md-confirm-ok">确认</button>
+    <button class="btn btn-quiet" data-close data-i18n="取消">取消</button>
+    <button class="btn btn-danger" id="md-confirm-ok" data-i18n="确认">确认</button>
   </div>
 </div>
 
 <!-- 弹窗：重置 Token -->
 <div class="modal" id="md-token-reset" role="dialog" aria-modal="true">
   <div class="modal-head">
-    <h2>确认重置调用 Token？</h2>
-    <p>重置后旧 Token 立即失效，所有调用方（CI、监控、脚本）需同步更新，否则将收到 401。</p>
+    <h2 data-i18n="确认重置调用 Token？">确认重置调用 Token？</h2>
+    <p data-i18n="重置后旧 Token 立即失效，所有调用方（CI、监控、脚本）需同步更新，否则将收到 401。">重置后旧 Token 立即失效，所有调用方（CI、监控、脚本）需同步更新，否则将收到 401。</p>
   </div>
   <div class="modal-body">
     <div class="notice notice--err" style="margin-bottom:14px">
       <svg><use href="/assets/icons.svg#i-alert"/></svg>
-      <div>此操作不可撤销，且会写入审计日志。</div>
+      <div data-i18n="此操作不可撤销，且会写入审计日志。">此操作不可撤销，且会写入审计日志。</div>
     </div>
     <div class="f">
-      <label for="reset-word">输入 <span class="mono" style="font-weight:600">RESET</span> 以确认</label>
+      <label for="reset-word" data-i18n-html="输入 <span class=&quot;mono&quot; style=&quot;font-weight:600&quot;>RESET</span> 以确认">输入 <span class="mono" style="font-weight:600">RESET</span> 以确认</label>
       <input class="input mono" id="reset-word" placeholder="RESET" autocomplete="off">
-      <span class="err-msg" id="reset-err" style="display:none">确认词不匹配</span>
+      <span class="err-msg" id="reset-err" style="display:none" data-i18n="确认词不匹配">确认词不匹配</span>
     </div>
   </div>
   <div class="modal-foot">
-    <button class="btn btn-quiet" data-close>取消</button>
-    <button class="btn btn-danger" id="do-reset">确认重置</button>
+    <button class="btn btn-quiet" data-close data-i18n="取消">取消</button>
+    <button class="btn btn-danger" id="do-reset" data-i18n="确认重置">确认重置</button>
   </div>
 </div>
 
 <!-- 弹窗：新 Token -->
 <div class="modal" id="md-reveal" role="dialog" aria-modal="true">
   <div class="modal-head">
-    <div class="inline" style="gap:8px;margin-bottom:8px"><span class="st st--warn"><i></i>旧值已失效</span></div>
-    <h2>新的调用 Token</h2>
-    <p>请立即复制并更新到所有调用方。之后也可在 Token 页点眼睛再次查看，但每次查看都会写审计。</p>
+    <div class="inline" style="gap:8px;margin-bottom:8px"><span class="st st--warn"><i></i><span data-i18n="旧值已失效">旧值已失效</span></span></div>
+    <h2 data-i18n="新的调用 Token">新的调用 Token</h2>
+    <p data-i18n="请立即复制并更新到所有调用方。之后也可在 Token 页点眼睛再次查看，但每次查看都会写审计。">请立即复制并更新到所有调用方。之后也可在 Token 页点眼睛再次查看，但每次查看都会写审计。</p>
   </div>
   <div class="modal-body">
     <div class="code" id="reveal-token" style="font-size:12.5px;padding:14px;word-break:break-all"></div>
     <div class="inline" style="gap:8px;margin-top:10px">
-      <button class="btn btn-line btn-sm" id="reveal-copy"><svg><use href="/assets/icons.svg#i-copy"/></svg>复制</button>
-      <button class="btn btn-quiet btn-sm" id="reveal-download"><svg><use href="/assets/icons.svg#i-download"/></svg>下载 .txt</button>
+      <button class="btn btn-line btn-sm" id="reveal-copy"><svg><use href="/assets/icons.svg#i-copy"/></svg><span data-i18n="复制">复制</span></button>
+      <button class="btn btn-quiet btn-sm" id="reveal-download"><svg><use href="/assets/icons.svg#i-download"/></svg><span data-i18n="下载 .txt">下载 .txt</span></button>
     </div>
   </div>
   <div class="modal-foot">
-    <button class="btn btn-primary" data-close>我已保存</button>
+    <button class="btn btn-primary" data-close data-i18n="我已保存">我已保存</button>
   </div>
 </div>
 
 <!-- 弹窗：修改密码 -->
 <div class="modal" id="md-password" role="dialog" aria-modal="true">
   <div class="modal-head">
-    <h2>修改 WebUI 密码</h2>
-    <p>保存后所有现存会话立即失效，你需要用新密码重新登录。</p>
+    <h2 data-i18n="修改 WebUI 密码">修改 WebUI 密码</h2>
+    <p data-i18n="保存后所有现存会话立即失效，你需要用新密码重新登录。">保存后所有现存会话立即失效，你需要用新密码重新登录。</p>
   </div>
   <div class="modal-body">
     <div class="form-grid">
       <div class="f">
-        <label for="pw-old">当前密码</label>
+        <label for="pw-old" data-i18n="当前密码">当前密码</label>
         <input class="input" id="pw-old" type="password" autocomplete="current-password">
       </div>
       <div class="f">
-        <label for="pw-new">新密码</label>
-        <input class="input" id="pw-new" type="password" autocomplete="new-password" placeholder="至少 12 位，含字母与数字">
+        <label for="pw-new" data-i18n="新密码">新密码</label>
+        <input class="input" id="pw-new" type="password" autocomplete="new-password" data-i18n-ph="至少 12 位，需含字母与数字" placeholder="至少 12 位，含字母与数字">
       </div>
       <div class="f">
-        <label for="pw-new2">确认新密码</label>
+        <label for="pw-new2" data-i18n="确认新密码">确认新密码</label>
         <input class="input" id="pw-new2" type="password" autocomplete="new-password">
       </div>
       <div class="err-msg" id="pw-err" style="display:none"></div>
     </div>
   </div>
   <div class="modal-foot">
-    <button class="btn btn-quiet" data-close>取消</button>
-    <button class="btn btn-primary" id="pw-save">保存新密码</button>
+    <button class="btn btn-quiet" data-close data-i18n="取消">取消</button>
+    <button class="btn btn-primary" id="pw-save" data-i18n="保存新密码">保存新密码</button>
   </div>
 </div>
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
+<script src="/assets/i18n.js"></script>
 <script src="/assets/app.js"></script>
 </body>
 </html>
