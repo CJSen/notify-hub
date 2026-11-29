@@ -15,14 +15,15 @@ JOBS_OPT    := $(if $(JOBS),-j $(JOBS))
 
 .DEFAULT_GOAL := help
 
-.PHONY: help all mac linux win build generate test test-serve vet clean
+.PHONY: help all mac linux win build generate check-version test test-serve vet clean
 
 help: ## 显示本帮助
-	@echo "用法: make <target> [ARCHS=\"amd64 arm64\"] [VERSION=v1.2.0] [JOBS=4] [OUT=dist]"
+	@echo "用法: make <target> [ARCHS=\"amd64 arm64\"] [JOBS=4] [OUT=dist]"
 	@echo ""
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
 	@echo ""
-	@echo "示例: make mac / make linux ARCHS=arm64 / make win JOBS=2 / make all VERSION=v1.2.0"
+	@echo "版本号: 唯一真源是 ./VERSION，改完执行 make generate（make build 会自动执行）"
+	@echo "示例: make mac / make linux ARCHS=arm64 / make win JOBS=2 / make all"
 
 all: ## 编译全部 6 个平台（win/linux/mac × amd64/arm64）
 	@$(VERSION_ENV) $(BUILD_SH) $(OUT_OPT) $(JOBS_OPT) $(foreach a,$(ARCHS),-p darwin/$(a)) $(foreach a,$(ARCHS),-p linux/$(a)) $(foreach a,$(ARCHS),-p windows/$(a))
@@ -36,11 +37,20 @@ linux: ## 编译 Linux（默认 amd64+arm64）
 win: ## 编译 Windows（默认 amd64+arm64）
 	@$(VERSION_ENV) $(BUILD_SH) $(OUT_OPT) $(JOBS_OPT) $(foreach a,$(ARCHS),-p windows/$(a))
 
-build: ## 仅编译本机平台到 ./notify-hub
+build: generate ## 仅编译本机平台到 ./notify-hub
 	go build -trimpath -ldflags "-s -w" -o $(APP) ./cmd/$(APP)
 
-generate: ## 重新生成 provider 注册代码
-	go generate ./internal/provider/...
+generate: ## 重新生成 provider 注册代码与版本号
+	go generate ./internal/...
+
+check-version: ## 校验 version_gen.go、VERSION 与文档声明三者一致
+	@v=$$(tr -d '[:space:]' < VERSION); \
+	if [ -z "$$v" ]; then echo "✗ VERSION 文件为空"; exit 1; fi; \
+	grep -q "var Version = \"$$v\"" internal/api/version_gen.go \
+	  || { echo "✗ internal/api/version_gen.go 与 VERSION $$v 不一致，执行 make generate"; exit 1; }; \
+	grep -q "版本：\`$$v\`" docs/API.md \
+	  || { echo "✗ docs/API.md 的版本声明与 VERSION $$v 不一致"; exit 1; }; \
+	echo "✓ 版本一致：$$v"
 
 test: generate build ## 生成 → 编译 → 拉起 serve 做 /healthz 与 /readyz 探活（自动退出）
 	@echo "==> NH_DATA_DIR=$(TEST_DATA) NH_LISTEN=$(TEST_ADDR) ./$(APP) serve"

@@ -19,7 +19,6 @@ import (
 )
 
 const (
-	Version       = "v1.1.0"
 	maxBodyBytes  = 32 << 10
 	maxTargetsTTL = 5 * time.Second
 )

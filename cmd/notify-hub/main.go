@@ -43,6 +43,17 @@ import (
 
 func main() {
 	args := os.Args[1:]
+	// 顶层短选项必须在 runServe 之前拦截，否则会被当成 serve 的 flag 解析。
+	if len(args) == 1 {
+		switch args[0] {
+		case "version", "-v", "--version":
+			fmt.Println(api.Version)
+			return
+		case "help", "-h", "--help":
+			usage()
+			return
+		}
+	}
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		runServe(args)
 		return

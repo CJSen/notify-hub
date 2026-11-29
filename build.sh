@@ -28,7 +28,7 @@ ALL_TARGETS=(
 )
 
 OUT="${OUT:-$ROOT/dist}"
-ARCHIVE=1
+ARCHIVE="${ARCHIVE:-1}"
 J="${JOBS:-4}"
 TARGETS=()
 LD_FLAGS="${LD_FLAGS:--s -w}"
@@ -108,9 +108,20 @@ main() {
   cd "$ROOT"
   if [ ${#TARGETS[@]} -eq 0 ]; then TARGETS=("${ALL_TARGETS[@]}"); fi
 
-  # 版本号：优先环境变量 VERSION，其次取 internal/api/api.go 中的常量
-  VERSION="${VERSION:-$(sed -n 's/^[[:space:]]*Version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' internal/api/api.go | head -1)}"
-  if [ -z "$VERSION" ]; then VERSION="dev"; fi
+  # 版本号唯一真源：仓库根目录 VERSION 文件。
+  # 先按该文件同步 internal/api/version_gen.go，保证二进制内嵌版本与产物名一致。
+  go generate ./internal/api/...
+
+  file_version="$(tr -d '[:space:]' < VERSION)"
+  if [ -z "$file_version" ]; then
+    echo "✗ VERSION 文件为空，无法确定版本号" >&2; exit 1
+  fi
+  if [ -n "${VERSION:-}" ] && [ "$VERSION" != "$file_version" ]; then
+    echo "✗ VERSION=$VERSION 与 VERSION 文件（$file_version）不一致" >&2
+    echo "  版本号只认 VERSION 文件，请直接修改该文件" >&2
+    exit 1
+  fi
+  VERSION="$file_version"
 
   mkdir -p "$OUT"
   echo "notify-hub ${VERSION}  →  ${OUT}"
