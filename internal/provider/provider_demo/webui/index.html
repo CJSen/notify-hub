@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-page="provider">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,36 +11,36 @@
 <body>
 <header class="plg-bar">
   <div class="plg-bar-in">
-    <a class="plg-back" href="/"><svg class="i"><use href="/assets/icons.svg#i-home"/></svg><span>控制台</span></a>
+    <a class="plg-back" href="/"><svg class="i"><use href="/assets/icons.svg#i-home"/></svg><span data-i18n="控制台">控制台</span></a>
     <div class="plg-title">
       <span class="tbadge">DEMO</span>
       <h1>示例渠道</h1>
       <span class="plg-ver" id="plg-ver"></span>
     </div>
     <div class="plg-acts">
-      <button class="btn btn-line" id="plg-refresh"><svg><use href="/assets/icons.svg#i-refresh"/></svg>刷新</button>
-      <button class="btn btn-primary" id="plg-add"><svg><use href="/assets/icons.svg#i-plus"/></svg>新增通道</button>
+      <button class="btn btn-line" id="plg-refresh"><svg><use href="/assets/icons.svg#i-refresh"/></svg><span data-i18n="刷新">刷新</span></button>
+      <button class="btn btn-primary" id="plg-add"><svg><use href="/assets/icons.svg#i-plus"/></svg><span data-i18n="新增通道">新增通道</span></button>
     </div>
   </div>
 </header>
 
 <main class="plg-main">
   <div class="wrap">
-    <p class="plg-sub">最小通道模板：把消息以 JSON POST 到任意 HTTP 端点。这个页面同时是「插件自带 WebUI」的最小样例。</p>
+    <p class="plg-sub" data-i18n="最小通道模板：把消息以 JSON POST 到任意 HTTP 端点。这个页面同时是「插件自带 WebUI」的最小样例。">最小通道模板：把消息以 JSON POST 到任意 HTTP 端点。这个页面同时是「插件自带 WebUI」的最小样例。</p>
     <div class="card">
       <div class="plg-card-head">
         <div>
-          <h3>已接入通道</h3>
+          <h3 data-i18n="已接入通道">已接入通道</h3>
           <span class="sub" id="plg-count">—</span>
         </div>
-        <div class="plg-hint">一个通道 = 一个 webhook 地址</div>
+        <div class="plg-hint" data-i18n="一个通道 = 一个 webhook 地址">一个通道 = 一个 webhook 地址</div>
       </div>
       <div class="tbl-wrap"><table class="tbl" id="plg-tbl"><thead><tr>
-        <th style="width:28%">通道</th><th style="width:30%">webhook_url</th>
-        <th style="width:14%">状态</th><th style="width:10%">启用</th>
-        <th class="r" style="width:18%">操作</th></tr></thead>
+        <th style="width:28%" data-i18n="通道">通道</th><th style="width:30%">webhook_url</th>
+        <th style="width:14%" data-i18n="状态">状态</th><th style="width:10%" data-i18n="启用">启用</th>
+        <th class="r" style="width:18%" data-i18n="操作">操作</th></tr></thead>
         <tbody id="plg-rows"></tbody></table></div>
-      <div class="card-foot">投递记录、失败原因与重试都在控制台的「投递日志」里查看。</div>
+      <div class="card-foot" data-i18n="投递记录、失败原因与重试都在控制台的「投递日志」里查看。">投递记录、失败原因与重试都在控制台的「投递日志」里查看。</div>
     </div>
   </div>
 </main>
@@ -51,16 +51,16 @@
   <div class="drawer-head">
     <div style="flex:1">
       <h2 id="dw-channel-t">新增通道</h2>
-      <p>保存前会做一次参数校验，点「检测」可先确认地址可达。</p>
+      <p data-i18n="保存前会做一次参数校验，点「检测」可先确认地址可达。">保存前会做一次参数校验，点「检测」可先确认地址可达。</p>
     </div>
     <button class="icon-btn" data-close aria-label="关闭"><svg><use href="/assets/icons.svg#i-x"/></svg></button>
   </div>
   <div class="drawer-body">
     <div class="form-grid">
       <div class="f">
-        <label for="pf-name">通道名称 <span class="req">*</span></label>
+        <label for="pf-name"><span data-i18n="通道名称">通道名称</span> <span class="req">*</span></label>
         <input class="input" id="pf-name" autocomplete="off" maxlength="64" placeholder="demo-hook">
-        <span class="hint">1–64 字符，与分组名共用命名空间，全局唯一。</span>
+        <span class="hint" data-i18n="1–64 字符，与分组名共用命名空间，全局唯一。">1–64 字符，与分组名共用命名空间，全局唯一。</span>
       </div>
       <div class="f">
         <label for="pf-url">webhook_url <span class="req">*</span></label>
@@ -77,40 +77,43 @@
       </div>
       <div class="form-grid c2">
         <div class="f">
-          <label for="pf-rate">本地令牌桶速率</label>
+          <label for="pf-rate" data-i18n="本地令牌桶速率">本地令牌桶速率</label>
           <div class="input-group">
             <input class="input num" id="pf-rate" value="20" min="0" step="0.1">
-            <span class="addon">条 / 分</span>
+            <span class="addon" data-i18n="条 / 分">条 / 分</span>
           </div>
-          <span class="hint">模板默认 20 条/分，只能调低。</span>
+          <span class="hint" data-i18n="模板默认 20 条/分，只能调低。">模板默认 20 条/分，只能调低。</span>
         </div>
         <div class="f">
-          <label for="pf-timeout">单次超时</label>
+          <label for="pf-timeout" data-i18n="单次超时">单次超时</label>
           <div class="input-group">
             <input class="input num" id="pf-timeout" value="0" min="0" max="60">
-            <span class="addon">秒</span>
+            <span class="addon" data-i18n="秒">秒</span>
           </div>
-          <span class="hint">0 表示沿用全局设置。</span>
+          <span class="hint" data-i18n="0 表示沿用全局设置。">0 表示沿用全局设置。</span>
         </div>
       </div>
       <label class="check">
         <input type="checkbox" id="pf-enabled" checked>
-        <span>启用该通道<p class="hint" style="margin-top:1px">关闭后仍保留配置，调用时记 skipped，不计为失败。</p></span>
+        <span><span data-i18n="启用该通道">启用该通道</span><p class="hint" style="margin-top:1px" data-i18n="关闭后仍保留配置，调用时记 skipped，不计为失败。">关闭后仍保留配置，调用时记 skipped，不计为失败。</p></span>
       </label>
     </div>
   </div>
   <div class="drawer-foot">
-    <button class="btn btn-quiet" data-close>取消</button>
+    <button class="btn btn-quiet" data-close data-i18n="取消">取消</button>
     <div class="spacer"></div>
-    <button class="btn btn-line" id="pf-send-test">试发一条</button>
-    <button class="btn btn-line" id="pf-test">保存并测试</button>
-    <button class="btn btn-primary" id="pf-save">保存通道</button>
+    <button class="btn btn-line" id="pf-send-test" data-i18n="试发一条">试发一条</button>
+    <button class="btn btn-line" id="pf-test" data-i18n="保存并测试">保存并测试</button>
+    <button class="btn btn-primary" id="pf-save" data-i18n="保存通道">保存通道</button>
   </div>
 </div>
 
 <div class="toasts" id="toasts"></div>
-<!-- 公共工具由主控提供：请求/CSRF/toast/抽屉/只读态/嵌入适配 -->
+<!-- 公共工具由主控提供：请求/CSRF/toast/抽屉/只读态/嵌入适配；i18n 与控制台共用词表与语言偏好 -->
+<script src="/assets/i18n.js"></script>
+<script src="/assets/i18n.provider.js"></script>
 <script src="/assets/plugin.js"></script>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

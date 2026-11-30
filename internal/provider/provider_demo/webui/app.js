@@ -7,6 +7,8 @@
 'use strict';
 
 const { api, papi, toast, esc, icon, qs, qsa, health } = NH;
+// 文案统一走词表：中文原文即 key，英文缺省回退中文。
+const T = NH.t;
 
 const state = { meta: null, channels: [], editing: null };
 
@@ -48,25 +50,25 @@ async function loadAll() {
 /* ---------------- 列表 ---------------- */
 
 function renderList() {
-  qs('#plg-count').textContent = `${state.channels.length} 个通道`;
+  qs('#plg-count').textContent = T('{n} 个通道', { n: state.channels.length });
   qs('#plg-rows').innerHTML = state.channels.length ? state.channels.map((c) => `<tr data-row="${esc(c.id)}">
     <td><b>${esc(c.name)}</b></td>
     <td><span class="mono" style="font-size:11px">${esc((c.config || {}).webhook_url || '—')}</span></td>
     <td>${health(c)}</td>
     <td><label class="check"><input type="checkbox" data-toggle="${c.id}" ${c.enabled ? 'checked' : ''}></label></td>
     <td class="r"><div class="row-act">
-      <button class="btn btn-quiet btn-sm" data-test="${c.id}">测试</button>
-      <button class="icon-btn" title="编辑" data-edit="${c.id}">${icon('i-edit')}</button>
-      <button class="icon-btn" title="删除" data-del="${c.id}">${icon('i-trash')}</button>
+      <button class="btn btn-quiet btn-sm" data-test="${c.id}">${esc(T('测试'))}</button>
+      <button class="icon-btn" title="${esc(T('编辑'))}" data-edit="${c.id}">${icon('i-edit')}</button>
+      <button class="icon-btn" title="${esc(T('删除'))}" data-del="${c.id}">${icon('i-trash')}</button>
     </div></td>
-  </tr>`).join('') : `<tr><td colspan="5"><div class="hint" style="padding:22px 0;text-align:center">还没有通道，点右上角「新增通道」</div></td></tr>`;
+  </tr>`).join('') : `<tr><td colspan="5"><div class="hint" style="padding:22px 0;text-align:center">${esc(T('还没有通道，点右上角「新增通道」'))}</div></td></tr>`;
 
   qsa('[data-test]').forEach((b) => b.addEventListener('click', async () => {
     b.disabled = true;
-    toast('正在发送测试消息…', 'warn');
+    toast(T('正在发送测试消息…'), 'warn');
     try {
       const r = await api(`/channels/${b.dataset.test}/test`, { method: 'POST' });
-      toast(r.errcode === 0 ? '测试消息已送达' : `测试失败：${r.errmsg}`, r.errcode === 0 ? 'ok' : 'err');
+      toast(r.errcode === 0 ? T('测试消息已送达') : T('测试失败：{msg}', { msg: r.errmsg }), r.errcode === 0 ? 'ok' : 'err');
       await loadAll();
     } catch (e) { toast(e.message, 'err'); } finally { b.disabled = false; }
   }));
@@ -80,17 +82,17 @@ function renderList() {
   }));
 
   qsa('[data-del]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm('删除后名称会被释放，投递记录仍可追溯。确认删除？')) return;
+    if (!confirm(T('删除后名称会被释放，投递记录仍可追溯。确认删除？'))) return;
     try {
       await api(`/channels/${b.dataset.del}`, { method: 'DELETE' });
-      toast('通道已删除'); NH.embed.changed(); await loadAll();
+      toast(T('通道已删除')); NH.embed.changed(); await loadAll();
     } catch (e) { toast(e.message, 'err'); }
   }));
 
   qsa('[data-toggle]').forEach((el) => el.addEventListener('change', async () => {
     try {
       await api(`/channels/${el.dataset.toggle}/enabled`, { method: 'POST', body: { enabled: el.checked } });
-      toast('已更新，2s 内生效');
+      toast(T('已更新，2s 内生效'));
     } catch (e) { toast(e.message, 'err'); el.checked = !el.checked; }
   }));
 }
@@ -100,7 +102,8 @@ function renderList() {
 function openForm(id, readonly) {
   const c = id ? state.channels.find((x) => x.id === id) : null;
   state.editing = c;
-  qs('#dw-channel-t').textContent = readonly && c ? `通道详情 · ${c.name}` : (c ? `编辑通道 · ${c.name}` : '新增通道');
+  qs('#dw-channel-t').textContent = readonly && c ? T('通道详情 · {name}', { name: c.name })
+    : (c ? T('编辑通道 · {name}', { name: c.name }) : T('新增通道'));
   qs('#pf-name').value = c ? c.name : '';
   qs('#pf-url').value = c ? (c.config || {}).webhook_url || '' : '';
 
@@ -108,17 +111,17 @@ function openForm(id, readonly) {
   const hasTok = !!(c && c.has_secret && c.has_secret.auth_token);
   const tok = qs('#pf-token');
   tok.value = '';
-  tok.placeholder = hasTok ? '已配置，留空则不修改' : '可选，Bearer <token>';
+  tok.placeholder = hasTok ? T('已配置，留空则不修改') : T('可选，Bearer <token>');
 
   qs('#pf-rate').value = c ? c.rate_per_min || 20 : 20;
   qs('#pf-timeout').value = c ? Math.round((c.timeout_ms || 0) / 1000) : 0;
   qs('#pf-enabled').checked = c ? c.enabled : true;
-  qs('#pf-probe-state').textContent = '接收方需接受 POST application/json。';
+  qs('#pf-probe-state').textContent = T('接收方需接受 POST application/json。');
 
   if (readonly) {
     const p = qs('#dw-channel .drawer-head p');
     p.dataset.orig = p.dataset.orig || p.textContent;
-    p.textContent = '只读明细。需要修改请在通道列表中点「编辑」。';
+    p.textContent = T('只读明细。需要修改请在通道列表中点「编辑」。');
   } else {
     const p = qs('#dw-channel .drawer-head p');
     if (p.dataset.orig) p.textContent = p.dataset.orig;
@@ -138,8 +141,8 @@ function formConfig() {
 async function saveChannel(testAfter) {
   const name = qs('#pf-name').value.trim();
   const cfg = formConfig();
-  if (!name) return toast('请填写通道名称', 'err');
-  if (!cfg.webhook_url) return toast('请填写 webhook_url', 'err');
+  if (!name) return toast(T('请填写通道名称'), 'err');
+  if (!cfg.webhook_url) return toast(T('请填写 webhook_url'), 'err');
   const body = {
     name,
     type: channelType(),
@@ -155,11 +158,11 @@ async function saveChannel(testAfter) {
     if (id) await api(`/channels/${id}`, { method: 'PUT', body });
     else { const r = await api('/channels', { method: 'POST', body }); id = r.id; }
     NH.drawer.close(); state.editing = null;
-    toast(testAfter ? '已保存，正在发送测试…' : '通道已保存');
+    toast(testAfter ? T('已保存，正在发送测试…') : T('通道已保存'));
     NH.embed.changed(); await loadAll();
     if (testAfter) {
       const r = await api(`/channels/${id}/test`, { method: 'POST' });
-      toast(r.errcode === 0 ? '测试消息已送达' : `测试失败：${r.errmsg}`, r.errcode === 0 ? 'ok' : 'err');
+      toast(r.errcode === 0 ? T('测试消息已送达') : T('测试失败：{msg}', { msg: r.errmsg }), r.errcode === 0 ? 'ok' : 'err');
     }
   } catch (e) { toast(e.message, 'err'); }
   btn.disabled = false;
@@ -168,24 +171,24 @@ async function saveChannel(testAfter) {
 // 保存前试发：不落库，用当前表单里的配置直接投递一条。
 async function sendTest() {
   const cfg = formConfig();
-  if (!cfg.webhook_url) return toast('请先填写 webhook_url', 'err');
+  if (!cfg.webhook_url) return toast(T('请先填写 webhook_url'), 'err');
   const btn = qs('#pf-send-test');
   btn.disabled = true;
-  toast('正在试发…', 'warn');
+  toast(T('正在试发…'), 'warn');
   try {
     const r = await papi('/send-test', {
       method: 'POST',
-      body: { url: cfg.webhook_url, auth_token: cfg.auth_token || '', text: `notify-hub 测试消息 · 示例渠道 · ${new Date().toLocaleString('zh-CN')}` },
+      body: { url: cfg.webhook_url, auth_token: cfg.auth_token || '', text: T('notify-hub 测试消息 · 示例渠道 · {time}', { time: new Date().toLocaleString(NH_LOCALE()) }) },
     });
-    if (r.ok) toast(`已送达${r.message_id ? `（message_id=${r.message_id}）` : ''}`);
-    else toast(`试发失败：${r.error}`, 'err');
+    if (r.ok) toast(r.message_id ? T('已送达（message_id={id}）', { id: r.message_id }) : T('已送达'));
+    else toast(T('试发失败：{msg}', { msg: r.error }), 'err');
   } catch (e) { toast(e.message, 'err'); }
   btn.disabled = false;
 }
 
 /* ---------------- 事件绑定 ---------------- */
 
-qs('#plg-refresh').addEventListener('click', () => { loadAll(); toast('已刷新'); });
+qs('#plg-refresh').addEventListener('click', () => { loadAll(); toast(T('已刷新')); });
 qs('#plg-add').addEventListener('click', () => openForm(null));
 qs('#pf-save').addEventListener('click', () => saveChannel(false));
 qs('#pf-test').addEventListener('click', () => saveChannel(true));
@@ -193,13 +196,13 @@ qs('#pf-send-test').addEventListener('click', sendTest);
 
 qs('#pf-probe').addEventListener('click', async (e) => {
   const url = qs('#pf-url').value.trim();
-  if (!url) return toast('请先填写 webhook_url', 'err');
+  if (!url) return toast(T('请先填写 webhook_url'), 'err');
   const b = e.currentTarget; b.disabled = true;
   const st = qs('#pf-probe-state');
-  st.textContent = '探测中…';
+  st.textContent = T('探测中…');
   try {
     const r = await papi('/probe', { method: 'POST', body: { url } });
-    st.textContent = `可连接 · HTTP ${r.status} · ${r.latency_ms}ms`;
+    st.textContent = T('可连接 · HTTP {status} · {ms}ms', { status: r.status, ms: r.latency_ms });
   } catch (err) {
     st.textContent = err.message;
   } finally { b.disabled = false; }

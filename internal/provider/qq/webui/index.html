@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-page="provider">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,39 +11,39 @@
 <body>
 <header class="plg-bar">
   <div class="plg-bar-in">
-    <a class="plg-back" href="/"><svg class="i"><use href="/assets/icons.svg#i-home"/></svg><span>控制台</span></a>
+    <a class="plg-back" href="/"><svg class="i"><use href="/assets/icons.svg#i-home"/></svg><span data-i18n="控制台">控制台</span></a>
     <div class="plg-title">
       <span class="tbadge tbadge--qq">QQ</span>
       <h1>QQ 机器人</h1>
       <span class="plg-ver" id="plg-ver"></span>
     </div>
     <div class="plg-acts">
-      <button class="btn btn-line" id="plg-refresh"><svg><use href="/assets/icons.svg#i-refresh"/></svg>刷新</button>
-      <button class="btn btn-primary" id="plg-add"><svg><use href="/assets/icons.svg#i-plus"/></svg>新增通道</button>
+      <button class="btn btn-line" id="plg-refresh"><svg><use href="/assets/icons.svg#i-refresh"/></svg><span data-i18n="刷新">刷新</span></button>
+      <button class="btn btn-primary" id="plg-add"><svg><use href="/assets/icons.svg#i-plus"/></svg><span data-i18n="新增通道">新增通道</span></button>
     </div>
   </div>
 </header>
 
 <main class="plg-main">
   <div class="wrap">
-    <p class="plg-sub">QQ 官方机器人的群聊 / 单聊通道。凭证用 AES-256-GCM 加密存储，保存后不可回读；扫码创建机器人会自动回填 AppID 与 AppSecret。</p>
+    <p class="plg-sub" data-i18n="QQ 官方机器人的群聊 / 单聊通道。凭证用 AES-256-GCM 加密存储，保存后不可回读；扫码创建机器人会自动回填 AppID 与 AppSecret。">QQ 官方机器人的群聊 / 单聊通道。凭证用 AES-256-GCM 加密存储，保存后不可回读；扫码创建机器人会自动回填 AppID 与 AppSecret。</p>
     <div class="card">
       <div class="plg-card-head">
         <div>
-          <h3>已接入通道</h3>
+          <h3 data-i18n="已接入通道">已接入通道</h3>
           <span class="sub" id="plg-count">—</span>
         </div>
-        <div class="plg-hint">一个通道 = 某个群里的一个机器人</div>
+        <div class="plg-hint" data-i18n="一个通道 = 某个群里的一个机器人">一个通道 = 某个群里的一个机器人</div>
       </div>
       <div class="tbl-wrap"><table class="tbl" id="plg-tbl"><thead><tr>
-        <th style="width:26%">通道</th><th style="width:12%">接收方式</th><th style="width:18%">openid</th>
-        <th style="width:14%">状态</th><th style="width:10%">启用</th>
-        <th class="r" style="width:20%">操作</th></tr></thead>
+        <th style="width:26%" data-i18n="通道">通道</th><th style="width:12%" data-i18n="接收方式">接收方式</th><th style="width:18%">openid</th>
+        <th style="width:14%" data-i18n="状态">状态</th><th style="width:10%" data-i18n="启用">启用</th>
+        <th class="r" style="width:20%" data-i18n="操作">操作</th></tr></thead>
         <tbody id="plg-rows"></tbody></table></div>
-      <div class="card-foot">投递状态、失败原因与重试都在控制台的「投递日志」里查看。</div>
+      <div class="card-foot" data-i18n="投递状态、失败原因与重试都在控制台的「投递日志」里查看。">投递状态、失败原因与重试都在控制台的「投递日志」里查看。</div>
     </div>
     <div class="notice notice--plain" style="margin-top:14px"><svg><use href="/assets/icons.svg#i-info"/></svg>
-      <div><b>绑定步骤：</b>① 扫码创建机器人（或手填 AppID / AppSecret）；② 选择群聊或单聊；③ 点「获取 openid」，按提示在手机 QQ 里 @机器人 或私聊发一句话；④ 保存通道并测试。</div></div>
+      <div data-i18n-html="绑定步骤：① 扫码创建机器人（或手填 AppID / AppSecret）；② 选择群聊或单聊；③ 点「获取 openid」，按提示在手机 QQ 里 @机器人 或私聊发一句话；④ 保存通道并测试。"><b>绑定步骤：</b>① 扫码创建机器人（或手填 AppID / AppSecret）；② 选择群聊或单聊；③ 点「获取 openid」，按提示在手机 QQ 里 @机器人 或私聊发一句话；④ 保存通道并测试。</div></div>
   </div>
 </main>
 
@@ -55,34 +55,34 @@
   <div class="drawer-head">
     <div style="flex:1">
       <h2 id="dw-channel-t">新增 QQ 通道</h2>
-      <p>保存前会自动校验必填参数；AppSecret 留空表示不修改。</p>
+      <p data-i18n="保存前会自动校验必填参数；AppSecret 留空表示不修改。">保存前会自动校验必填参数；AppSecret 留空表示不修改。</p>
     </div>
-    <button class="icon-btn" data-close aria-label="关闭"><svg><use href="/assets/icons.svg#i-x"/></svg></button>
+    <button class="icon-btn" data-close data-i18n-title="关闭" aria-label="关闭"><svg><use href="/assets/icons.svg#i-x"/></svg></button>
   </div>
   <div class="drawer-body">
     <div class="form-grid">
       <div class="f">
-        <label for="pf-name">通道名称 <span class="req">*</span></label>
+        <label for="pf-name"><span data-i18n="通道名称">通道名称</span> <span class="req">*</span></label>
         <input class="input" id="pf-name" autocomplete="off" maxlength="64" placeholder="qq-main">
-        <span class="hint">1–64 字符，与分组名共用命名空间，全局唯一。</span>
+        <span class="hint" data-i18n="1–64 字符，与分组名共用命名空间，全局唯一。">1–64 字符，与分组名共用命名空间，全局唯一。</span>
       </div>
 
       <div class="f">
-        <span class="f-label">所属分组 <span class="tag">可选 · 多选</span></span>
+        <span class="f-label"><span data-i18n="所属分组">所属分组</span> <span class="tag" data-i18n="可选 · 多选">可选 · 多选</span></span>
         <div class="chips" id="pf-groups"></div>
-        <span class="hint">选中后调用方把 <span class="mono" style="font-size:10.5px">target</span> 写成组名即可一次送达组内所有通道。</span>
+        <span class="hint" data-i18n-html="选中后调用方把 target 写成组名即可一次送达组内所有通道。">选中后调用方把 <span class="mono" style="font-size:10.5px">target</span> 写成组名即可一次送达组内所有通道。</span>
       </div>
 
       <div class="notice notice--err" id="pf-get-guide" style="display:none;margin-bottom:14px;border-left:3px solid var(--err)">
         <svg><use href="/assets/icons.svg#i-zap"/></svg>
-        <div><b>机器人已创建，AppID / AppSecret 已回填。</b>请先选择<b>单聊</b>或<b>群聊</b>，再点「获取 openid」，按弹窗提示发一句话即可完成绑定。</div>
+        <div data-i18n-html="机器人已创建，AppID / AppSecret 已回填。请先选择单聊或群聊，再点「获取 openid」，按弹窗提示发一句话即可完成绑定。"><b>机器人已创建，AppID / AppSecret 已回填。</b>请先选择<b>单聊</b>或<b>群聊</b>，再点「获取 openid」，按弹窗提示发一句话即可完成绑定。</div>
       </div>
 
       <div class="f">
-        <span class="f-label">接收方式 <span class="req">*</span></span>
+        <span class="f-label"><span data-i18n="接收方式">接收方式</span> <span class="req">*</span></span>
         <div class="seg seg--lg" style="width:100%;justify-content:stretch" id="pf-target-type">
-          <button type="button" data-tt="c2c" class="on" style="flex:1">单聊</button>
-          <button type="button" data-tt="group" style="flex:1">群聊</button>
+          <button type="button" data-tt="c2c" class="on" style="flex:1" data-i18n="单聊">单聊</button>
+          <button type="button" data-tt="group" style="flex:1" data-i18n="群聊">群聊</button>
         </div>
         <span class="hint" id="pf-target-hint">选择类型后点「获取 openid」，在手机 QQ 里私聊机器人发一句话即可自动填入。</span>
       </div>
@@ -91,43 +91,43 @@
         <label for="pf-appid">AppID <span class="req">*</span></label>
         <input class="input mono" id="pf-appid" placeholder="1020xxxxx" autocomplete="off" spellcheck="false" style="font-size:12px">
         <div class="inline" style="gap:6px;margin-top:6px">
-          <button class="btn btn-line btn-sm" id="pf-qr-create" type="button">扫码创建机器人</button>
+          <button class="btn btn-line btn-sm" id="pf-qr-create" type="button" data-i18n="扫码创建机器人">扫码创建机器人</button>
         </div>
-        <span class="hint">手机 QQ 扫码可自动创建机器人，并回填 AppID / AppSecret。</span>
+        <span class="hint" data-i18n="手机 QQ 扫码可自动创建机器人，并回填 AppID / AppSecret。">手机 QQ 扫码可自动创建机器人，并回填 AppID / AppSecret。</span>
       </div>
 
       <div class="f">
         <label for="pf-secret">AppSecret <span class="req">*</span></label>
         <div class="input-group">
           <input class="input mono" id="pf-secret" type="password" autocomplete="new-password" spellcheck="false" style="font-size:12px" placeholder="留空表示不修改">
-          <button class="addon-btn" id="pf-secret-eye" type="button" title="显示 AppSecret" aria-label="显示 AppSecret" aria-pressed="false"><svg><use href="/assets/icons.svg#i-eye"/></svg></button>
+          <button class="addon-btn" id="pf-secret-eye" type="button" data-i18n-title="显示 AppSecret" aria-pressed="false"><svg><use href="/assets/icons.svg#i-eye"/></svg></button>
         </div>
-        <span class="hint">AES-256-GCM 加密存储，保存后不可回读。</span>
+        <span class="hint" data-i18n="AES-256-GCM 加密存储，保存后不可回读。">AES-256-GCM 加密存储，保存后不可回读。</span>
       </div>
 
       <div class="f">
         <label for="pf-target-id"><span id="pf-target-label">用户 openid</span> <span class="req">*</span></label>
         <div class="input-group">
           <input class="input mono" id="pf-target-id" placeholder="user_openid" autocomplete="off" spellcheck="false" style="font-size:12px">
-          <button class="addon-btn" id="pf-target-fetch" type="button" style="width:92px;font-size:11.5px;color:var(--ink-2)">获取 openid</button>
+          <button class="addon-btn" id="pf-target-fetch" type="button" style="width:92px;font-size:11.5px;color:var(--ink-2)" data-i18n="获取 openid">获取 openid</button>
         </div>
-        <span class="hint">机器人需已被拉入群 / 已加好友；也可直接从 QQ 侧复制粘贴。</span>
+        <span class="hint" data-i18n="机器人需已被拉入群 / 已加好友；也可直接从 QQ 侧复制粘贴。">机器人需已被拉入群 / 已加好友；也可直接从 QQ 侧复制粘贴。</span>
       </div>
 
       <div class="form-grid c2">
         <div class="f">
-          <label for="pf-timeout">单次超时</label>
+          <label for="pf-timeout" data-i18n="单次超时">单次超时</label>
           <div class="input-group">
             <input class="input num" id="pf-timeout" value="5" min="1" max="60">
-            <span class="addon">秒</span>
+            <span class="addon" data-i18n="秒">秒</span>
           </div>
-          <span class="hint">留空或 0 表示沿用全局设置。</span>
+          <span class="hint" data-i18n="留空或 0 表示沿用全局设置。">留空或 0 表示沿用全局设置。</span>
         </div>
         <div class="f">
-          <label for="pf-rate">本地令牌桶速率</label>
+          <label for="pf-rate" data-i18n="本地令牌桶速率">本地令牌桶速率</label>
           <div class="input-group">
             <input class="input num" id="pf-rate" value="16" min="0" step="0.1">
-            <span class="addon">条 / 分</span>
+            <span class="addon" data-i18n="条 / 分">条 / 分</span>
           </div>
           <span class="hint" id="pf-rate-hint">平台上限 20 条/分，只能调低。</span>
         </div>
@@ -135,81 +135,84 @@
 
       <div class="f" style="padding-top:16px;border-top:1px solid var(--line-2)">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-          <span class="f-label">调用示例</span>
-          <button class="btn btn-quiet btn-sm" id="pf-curl-copy" type="button" data-keep><svg><use href="/assets/icons.svg#i-copy"/></svg>复制 curl</button>
+          <span class="f-label" data-i18n="调用示例">调用示例</span>
+          <button class="btn btn-quiet btn-sm" id="pf-curl-copy" type="button" data-keep><svg><use href="/assets/icons.svg#i-copy"/></svg><span data-i18n="复制 curl">复制 curl</span></button>
         </div>
         <div class="code" id="pf-curl" style="font-size:10.5px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere"></div>
-        <span class="hint">把 <span class="mono" style="font-size:10.5px">$NH_TOKEN</span> 换成 Token 页的值；返回 <span class="mono" style="font-size:10.5px">errcode=0</span> 即送达成功。同一机器人挂在多个群里时，靠 <span class="mono" style="font-size:10.5px">target</span> 区分通道。</span>
+        <span class="hint" data-i18n-html="把 $NH_TOKEN 换成 Token 页的值；返回 errcode=0 即送达成功。同一机器人挂在多个群里时，靠 target 区分通道。">把 <span class="mono" style="font-size:10.5px">$NH_TOKEN</span> 换成 Token 页的值；返回 <span class="mono" style="font-size:10.5px">errcode=0</span> 即送达成功。同一机器人挂在多个群里时，靠 <span class="mono" style="font-size:10.5px">target</span> 区分通道。</span>
       </div>
 
       <label class="check" style="margin-top:2px">
         <input type="checkbox" id="pf-enabled" checked>
-        <span>启用该通道<p class="hint" style="margin-top:1px">关闭后仍保留配置，调用时记 <span class="mono" style="font-size:11px">skipped</span>，不计为失败。</p></span>
+        <span><span data-i18n="启用该通道">启用该通道</span><p class="hint" style="margin-top:1px" data-i18n-html="关闭后仍保留配置，调用时记 skipped，不计为失败。">关闭后仍保留配置，调用时记 <span class="mono" style="font-size:11px">skipped</span>，不计为失败。</p></span>
       </label>
     </div>
   </div>
   <div class="drawer-foot">
-    <button class="btn btn-quiet" data-close>取消</button>
+    <button class="btn btn-quiet" data-close data-i18n="取消">取消</button>
     <div class="spacer"></div>
-    <button class="btn btn-line" id="pf-send-test">试发一条</button>
-    <button class="btn btn-line" id="pf-test">保存并测试</button>
-    <button class="btn btn-primary" id="pf-save">保存通道</button>
+    <button class="btn btn-line" id="pf-send-test" data-i18n="试发一条">试发一条</button>
+    <button class="btn btn-line" id="pf-test" data-i18n="保存并测试">保存并测试</button>
+    <button class="btn btn-primary" id="pf-save" data-i18n="保存通道">保存通道</button>
   </div>
 </div>
 
 <!-- 弹窗：通用确认 -->
 <div class="modal" id="md-confirm" role="dialog" aria-modal="true">
   <div class="modal-head">
-    <h2 id="md-confirm-t">确认操作</h2>
+    <h2 id="md-confirm-t" data-i18n="确认操作">确认操作</h2>
     <p id="md-confirm-d"></p>
   </div>
   <div class="modal-foot">
-    <button class="btn btn-quiet" data-close>取消</button>
-    <button class="btn btn-danger" id="md-confirm-ok">确认</button>
+    <button class="btn btn-quiet" data-close data-i18n="取消">取消</button>
+    <button class="btn btn-danger" id="md-confirm-ok" data-i18n="确认">确认</button>
   </div>
 </div>
 
 <!-- 弹窗：获取 openid -->
 <div class="modal" id="qq-discover" role="dialog" aria-modal="true" aria-labelledby="qq-disc-t">
   <div class="modal-head">
-    <h2 id="qq-disc-t">正在等待消息…</h2>
-    <p id="qq-disc-sub">请私聊机器人发一句话；或在群里 @机器人 发一句话。</p>
+    <h2 id="qq-disc-t" data-i18n="正在等待消息…">正在等待消息…</h2>
+    <p id="qq-disc-sub" data-i18n="请私聊机器人发一句话；或在群里 @机器人 发一句话。">请私聊机器人发一句话；或在群里 @机器人 发一句话。</p>
   </div>
   <div class="modal-body">
-    <div class="notice notice--plain" style="margin-bottom:10px"><div id="qq-disc-status">正在连接 QQ 网关…</div></div>
-    <span class="hint" id="qq-disc-hint">拿到 openid 后会自动填入表单，临时连接随即关闭；120 秒内没有消息会自动结束。</span>
+    <div class="notice notice--plain" style="margin-bottom:10px"><div id="qq-disc-status" data-i18n="正在连接 QQ 网关…">正在连接 QQ 网关…</div></div>
+    <span class="hint" id="qq-disc-hint" data-i18n="拿到 openid 后会自动填入表单，临时连接随即关闭；120 秒内没有消息会自动结束。">拿到 openid 后会自动填入表单，临时连接随即关闭；120 秒内没有消息会自动结束。</span>
   </div>
   <div class="modal-foot">
     <button class="btn btn-quiet" id="qq-disc-cancel" type="button">取消</button>
     <div class="spacer"></div>
-    <button class="btn btn-line" id="qq-disc-retry" type="button" style="display:none">重新获取</button>
+    <button class="btn btn-line" id="qq-disc-retry" type="button" style="display:none" data-i18n="重新获取">重新获取</button>
   </div>
 </div>
 
 <!-- 弹窗：扫码创建机器人 -->
 <div class="modal" id="qq-qr" role="dialog" aria-modal="true" aria-labelledby="qq-qr-t">
   <div class="modal-head">
-    <h2 id="qq-qr-t">扫码创建机器人</h2>
-    <p>用手机 QQ 扫码并按提示完成创建与授权，成功后自动回填 AppID 与 AppSecret。</p>
+    <h2 id="qq-qr-t" data-i18n="扫码创建机器人">扫码创建机器人</h2>
+    <p data-i18n="用手机 QQ 扫码并按提示完成创建与授权，成功后自动回填 AppID 与 AppSecret。">用手机 QQ 扫码并按提示完成创建与授权，成功后自动回填 AppID 与 AppSecret。</p>
   </div>
   <div class="modal-body">
     <div class="plg-qr"><img id="qq-qr-img" alt="机器人创建二维码" width="200" height="200"></div>
     <div class="inline" style="gap:8px;margin-top:10px;align-items:center">
-      <span class="st st--info"><i></i><span id="qq-qr-state">正在生成二维码…</span></span>
+      <span class="st st--info"><i></i><span id="qq-qr-state" data-i18n="正在生成二维码…">正在生成二维码…</span></span>
     </div>
-    <span class="hint" style="display:block;margin-top:8px">二维码 10 分钟内有效，过期后可点「重新获取」。</span>
+    <span class="hint" style="display:block;margin-top:8px" data-i18n="二维码 10 分钟内有效，过期后可点「重新获取」。">二维码 10 分钟内有效，过期后可点「重新获取」。</span>
   </div>
   <div class="modal-foot">
-    <button class="btn btn-quiet" id="qq-qr-retry" type="button" style="display:none">重新获取</button>
+    <button class="btn btn-quiet" id="qq-qr-retry" type="button" style="display:none" data-i18n="重新获取">重新获取</button>
     <div class="spacer"></div>
-    <button class="btn btn-line" id="qq-qr-close" type="button">关闭</button>
+    <button class="btn btn-line" id="qq-qr-close" type="button" data-i18n="关闭">关闭</button>
   </div>
 </div>
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <!-- 公共工具由主控提供：请求/CSRF/toast/浮层/只读态/嵌入适配 -->
+<script src="/assets/i18n.js"></script>
+<script src="/assets/i18n.provider.js"></script>
 <script src="/assets/plugin.js"></script>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

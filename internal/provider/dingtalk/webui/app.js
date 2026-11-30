@@ -10,6 +10,8 @@
 'use strict';
 
 const { api, papi, toast, esc, icon, qs, qsa, health, relTime } = NH;
+// 文案统一走词表：中文原文即 key，英文缺省回退中文。
+const T = NH.t;
 
 const state = { meta: null, channels: [], groups: [], editing: null };
 
@@ -77,18 +79,18 @@ function targetCell(cfg) {
   if (!id) return '<span class="hint">—</span>';
   const group = c.target_type === 'group';
   const short = id.length > 16 ? id.slice(0, 16) + '…' : id;
-  const fmt = c.msg_type === 'text' ? '纯文本' : 'Markdown';
-  return `<span class="mono" style="font-size:11px" title="${esc(id)}">${group ? '群' : '单聊'} · ${esc(short)}</span>
+  const fmt = c.msg_type === 'text' ? T('纯文本') : 'Markdown';
+  return `<span class="mono" style="font-size:11px" title="${esc(id)}">${esc(group ? T('群') : T('单聊'))} · ${esc(short)}</span>
     <div class="hint" style="margin-top:2px">${fmt}</div>`;
 }
 
 function renderList() {
   const rows = state.channels;
-  qs('#plg-count').textContent = `${rows.length} 个通道 · ${rows.filter((c) => c.enabled).length} 个启用`;
+  qs('#plg-count').textContent = T('{n} 个通道 · {m} 个启用', { n: rows.length, m: rows.filter((c) => c.enabled).length });
   if (!rows.length) {
     qs('#plg-rows').innerHTML = `<tr><td colspan="6"><div class="plg-empty">
-      <p>还没有钉钉通道</p>
-      <button class="btn btn-primary btn-sm" id="plg-empty-add">${icon('i-plus')}新增第一个通道</button>
+      <p>${esc(T('还没有钉钉通道'))}</p>
+      <button class="btn btn-primary btn-sm" id="plg-empty-add">${icon('i-plus')}${esc(T('新增第一个通道'))}</button>
     </div></td></tr>`;
     qs('#plg-empty-add').addEventListener('click', () => openForm(null));
     return;
@@ -96,25 +98,25 @@ function renderList() {
   qs('#plg-rows').innerHTML = rows.map((c) => `<tr data-row="${esc(c.id)}">
     <td><div class="name"><b>${esc(c.name)}</b>
       <div class="mono" style="font-size:10.5px;color:var(--ink-4)">${
-        c.is_fallback ? '兜底通道' : c.groups && c.groups.length ? '属于 ' + c.groups.map((g) => esc(g.name)).join('、') : '未加入分组'
+        c.is_fallback ? esc(T('兜底通道')) : c.groups && c.groups.length ? esc(T('属于 {names}', { names: c.groups.map((g) => g.name).join('、') })) : esc(T('未加入分组'))
       }</div></div></td>
     <td>${targetCell(c.config)}</td>
     <td><span class="mono" style="font-size:11px">${esc((c.config || {}).app_key || '—')}</span></td>
-    <td>${health(c)}<div class="hint" style="margin-top:2px">最近成功 ${relTime(c.last_ok_at)}</div></td>
+    <td>${health(c)}<div class="hint" style="margin-top:2px">${esc(T('最近成功'))} ${esc(relTime(c.last_ok_at))}</div></td>
     <td><label class="sw"><input type="checkbox" data-toggle="${esc(c.id)}" ${c.enabled ? 'checked' : ''}><span class="sw-track"></span></label></td>
     <td class="r"><div class="row-act">
-      <button class="icon-btn" title="测试发送" data-test="${esc(c.id)}">${icon('i-send')}</button>
-      <button class="icon-btn" title="编辑" data-edit="${esc(c.id)}">${icon('i-edit')}</button>
-      <button class="icon-btn" title="删除" data-del="${esc(c.id)}">${icon('i-trash')}</button>
+      <button class="icon-btn" title="${esc(T('测试发送'))}" data-test="${esc(c.id)}">${icon('i-send')}</button>
+      <button class="icon-btn" title="${esc(T('编辑'))}" data-edit="${esc(c.id)}">${icon('i-edit')}</button>
+      <button class="icon-btn" title="${esc(T('删除'))}" data-del="${esc(c.id)}">${icon('i-trash')}</button>
     </div></td>
   </tr>`).join('');
 
   qsa('[data-test]').forEach((b) => b.addEventListener('click', async () => {
     b.disabled = true;
-    toast('正在发送测试消息…', 'warn');
+    toast(T('正在发送测试消息…'), 'warn');
     try {
       const r = await api(`/channels/${b.dataset.test}/test`, { method: 'POST' });
-      toast(r.errcode === 0 ? '测试消息已送达' : `测试失败：${r.errmsg}`, r.errcode === 0 ? 'ok' : 'err');
+      toast(r.errcode === 0 ? T('测试消息已送达') : T('测试失败：{msg}', { msg: r.errmsg }), r.errcode === 0 ? 'ok' : 'err');
       await loadAll();
     } catch (e) { toast(e.message, 'err'); } finally { b.disabled = false; }
   }));
@@ -128,17 +130,17 @@ function renderList() {
   }));
 
   qsa('[data-del]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm('删除后名称会被释放，投递记录仍可追溯。确认删除？')) return;
+    if (!confirm(T('删除后名称会被释放，投递记录仍可追溯。确认删除？'))) return;
     try {
       await api(`/channels/${b.dataset.del}`, { method: 'DELETE' });
-      toast('通道已删除'); NH.embed.changed(); await loadAll();
+      toast(T('通道已删除')); NH.embed.changed(); await loadAll();
     } catch (e) { toast(e.message, 'err'); }
   }));
 
   qsa('[data-toggle]').forEach((el) => el.addEventListener('change', async () => {
     try {
       await api(`/channels/${el.dataset.toggle}/enabled`, { method: 'POST', body: { enabled: el.checked } });
-      toast('已更新，2s 内生效');
+      toast(T('已更新，2s 内生效'));
     } catch (e) { toast(e.message, 'err'); el.checked = !el.checked; }
   }));
 }
@@ -162,10 +164,10 @@ function syncTargetType(tt) {
   const user = type === 'user';
   qs('#pf-target-label').textContent = user ? 'userId（staffId）' : 'openConversationId';
   qs('#pf-target-id').placeholder = user ? 'manager4220' : 'cidxxxxxxxxxxxxxxxx==';
-  qs('#pf-target-hint').textContent = TARGET_HINTS[type];
+  qs('#pf-target-hint').textContent = T(TARGET_HINTS[type]);
   qs('#pf-target-id-hint').textContent = user
-    ? '成员 userId：钉钉管理后台「通讯录 → 成员详情」可查看；若扫码创建时钉钉回传了扫码人身份，这里会自动填好。'
-    : '群会话 ID：点右侧「自动发现」，在群里 @ 机器人一句就能捡回来；也可用建群接口的返回值。机器人需已装进该群。';
+    ? T('成员 userId：钉钉管理后台「通讯录 → 成员详情」可查看；若扫码创建时钉钉回传了扫码人身份，这里会自动填好。')
+    : T('群会话 ID：点右侧「自动发现」，在群里 @ 机器人一句就能捡回来；也可用建群接口的返回值。机器人需已装进该群。');
   // 自动发现只对群聊有意义：单聊的目标是成员的 userId，不是会话 ID。
   qs('#pf-find').style.display = user ? 'none' : '';
 }
@@ -173,7 +175,7 @@ function syncTargetType(tt) {
 function syncMsgType(mt) {
   const type = mt === 'text' ? 'text' : 'markdown';
   qsa('#pf-msg-type [data-mt]').forEach((b) => b.classList.toggle('on', b.dataset.mt === type));
-  qs('#pf-msg-type-hint').textContent = MSG_HINTS[type];
+  qs('#pf-msg-type-hint').textContent = T(MSG_HINTS[type]);
 }
 
 /* ---------------- 表单 ---------------- */
@@ -182,7 +184,8 @@ function openForm(id, readonly) {
   const c = id ? state.channels.find((x) => x.id === id) : null;
   state.editing = c;
   const cfg = (c && c.config) || {};
-  qs('#dw-channel-t').textContent = readonly && c ? `通道详情 · ${c.name}` : (c ? `编辑通道 · ${c.name}` : '新增通道');
+  qs('#dw-channel-t').textContent = readonly && c ? T('通道详情 · {name}', { name: c.name })
+    : (c ? T('编辑通道 · {name}', { name: c.name }) : T('新增通道'));
   qs('#pf-name').value = c ? c.name : '';
   qs('#pf-app-key').value = cfg.app_key || '';
   qs('#pf-robot-code').value = cfg.robot_code || '';
@@ -194,18 +197,18 @@ function openForm(id, readonly) {
   const hasSecret = !!(c && c.has_secret && c.has_secret.app_secret);
   const sec = qs('#pf-app-secret');
   sec.value = '';
-  sec.placeholder = hasSecret ? '已配置，留空则不修改' : '开发者后台可查看';
+  sec.placeholder = hasSecret ? T('已配置，留空则不修改') : T('开发者后台可查看');
 
   qs('#pf-rate').value = c ? c.rate_per_min || 20 : 20;
   qs('#pf-timeout').value = c ? Math.round((c.timeout_ms || 0) / 1000) : 0;
   qs('#pf-enabled').checked = c ? c.enabled : true;
-  qs('#pf-verify-state').textContent = '也可以扫码自动创建：手机钉钉扫一下并确认，Client ID / Secret 会一起填好。检测只验证凭证能否换到 accessToken。';
+  qs('#pf-verify-state').textContent = T('也可以扫码自动创建：手机钉钉扫一下并确认，Client ID / Secret 会一起填好。检测只验证凭证能否换到 accessToken。');
   NH.groups.mount('#pf-groups', state.groups, c);
 
   if (readonly) {
     const p = qs('#dw-channel .drawer-head p');
     p.dataset.orig = p.dataset.orig || p.textContent;
-    p.textContent = '只读明细。需要修改请在通道列表中点「编辑」。';
+    p.textContent = T('只读明细。需要修改请在通道列表中点「编辑」。');
   } else {
     const p = qs('#dw-channel .drawer-head p');
     if (p.dataset.orig) p.textContent = p.dataset.orig;
@@ -230,18 +233,18 @@ function formConfig() {
 
 function targetHintFor(cfg) {
   return cfg.target_type === 'group'
-    ? '请填写 openConversationId（创建企业内部群接口的返回值）'
-    : '请填写 userId（通讯录 → 成员详情可查看）';
+    ? T('请填写 openConversationId（创建企业内部群接口的返回值）')
+    : T('请填写 userId（通讯录 → 成员详情可查看）');
 }
 
 async function saveChannel(testAfter) {
   const name = qs('#pf-name').value.trim();
   const cfg = formConfig();
-  if (!name) return toast('请填写通道名称', 'err');
-  if (!cfg.app_key) return toast('请填写 AppKey（Client ID）', 'err');
-  if (!cfg.app_secret && !state.editing) return toast('请填写 AppSecret（Client Secret）', 'err');
+  if (!name) return toast(T('请填写通道名称'), 'err');
+  if (!cfg.app_key) return toast(T('请填写 AppKey（Client ID）'), 'err');
+  if (!cfg.app_secret && !state.editing) return toast(T('请填写 AppSecret（Client Secret）'), 'err');
   if (!cfg.target_id) return toast(targetHintFor(cfg), 'err');
-  if (!channelType()) return toast('插件元数据未就绪，请刷新页面', 'err');
+  if (!channelType()) return toast(T('插件元数据未就绪，请刷新页面'), 'err');
   const body = {
     name,
     type: channelType(),
@@ -258,11 +261,11 @@ async function saveChannel(testAfter) {
     if (id) await api(`/channels/${id}`, { method: 'PUT', body });
     else { const r = await api('/channels', { method: 'POST', body }); id = r.id; }
     NH.drawer.close(); state.editing = null;
-    toast(testAfter ? '已保存，正在发送测试…' : '通道已保存');
+    toast(testAfter ? T('已保存，正在发送测试…') : T('通道已保存'));
     NH.embed.changed(); await loadAll();
     if (testAfter) {
       const r = await api(`/channels/${id}/test`, { method: 'POST' });
-      toast(r.errcode === 0 ? '测试消息已送达' : `测试失败：${r.errmsg}`, r.errcode === 0 ? 'ok' : 'err');
+      toast(r.errcode === 0 ? T('测试消息已送达') : T('测试失败：{msg}', { msg: r.errmsg }), r.errcode === 0 ? 'ok' : 'err');
     }
   } catch (e) { toast(e.message, 'err'); }
   btn.disabled = false;
@@ -271,12 +274,12 @@ async function saveChannel(testAfter) {
 // 保存前试发：不落库，用当前表单里的配置直接投递一条。
 async function sendTest() {
   const cfg = formConfig();
-  if (!cfg.app_key) return toast('请先填写 AppKey', 'err');
-  if (!cfg.app_secret && !state.editing) return toast('请先填写 AppSecret', 'err');
+  if (!cfg.app_key) return toast(T('请先填写 AppKey'), 'err');
+  if (!cfg.app_secret && !state.editing) return toast(T('请先填写 AppSecret'), 'err');
   if (!cfg.target_id) return toast(targetHintFor(cfg), 'err');
   const btn = qs('#pf-send-test');
   btn.disabled = true;
-  toast('正在试发…', 'warn');
+  toast(T('正在试发…'), 'warn');
   try {
     const r = await papi('/send-test', {
       method: 'POST',
@@ -288,11 +291,11 @@ async function sendTest() {
         target_id: cfg.target_id,
         msg_type: cfg.msg_type,
         channel_id: state.editing ? state.editing.id : '',
-        text: `notify-hub 测试消息 · 钉钉机器人 · ${new Date().toLocaleString('zh-CN')}`,
+        text: T('notify-hub 测试消息 · 钉钉机器人 · {time}', { time: new Date().toLocaleString(NH_LOCALE()) }),
       },
     });
-    if (r.ok) toast('已送达，请到钉钉确认');
-    else toast(`试发失败：${r.error}`, 'err');
+    if (r.ok) toast(T('已送达，请到钉钉确认'));
+    else toast(T('试发失败：{msg}', { msg: r.error }), 'err');
   } catch (e) { toast(e.message, 'err'); }
   btn.disabled = false;
 }
@@ -303,17 +306,17 @@ async function sendTest() {
 async function verifyCredential(quiet) {
   const appKey = qs('#pf-app-key').value.trim();
   const secret = qs('#pf-app-secret').value.trim();
-  if (!appKey) { if (!quiet) toast('请先填写 AppKey', 'err'); return false; }
-  if (!secret && !state.editing) { if (!quiet) toast('请先填写 AppSecret', 'err'); return false; }
+  if (!appKey) { if (!quiet) toast(T('请先填写 AppKey'), 'err'); return false; }
+  if (!secret && !state.editing) { if (!quiet) toast(T('请先填写 AppSecret'), 'err'); return false; }
   const st = qs('#pf-verify-state');
-  st.textContent = '检测中…';
+  st.textContent = T('检测中…');
   try {
     const r = await papi('/verify', {
       method: 'POST',
       body: { app_key: appKey, app_secret: secret, channel_id: state.editing ? state.editing.id : '' },
     });
-    st.textContent = r.message || '凭证有效';
-    if (!quiet) toast('凭证有效');
+    st.textContent = r.message || T('凭证有效');
+    if (!quiet) toast(T('凭证有效'));
     return true;
   } catch (err) {
     st.textContent = err.message;
@@ -353,7 +356,7 @@ const PROGRESS_TEXT = {
 };
 
 function applyProgress(p) {
-  const t = PROGRESS_TEXT[String(p || '').toUpperCase()];
+  const t = T(PROGRESS_TEXT[String(p || '').toUpperCase()] || '');
   if (t && t !== aux.base) aux.base = t; // ticker 下一秒会用它重绘
 }
 
@@ -399,21 +402,21 @@ function showQR(png, url) {
 // 两个会话抢同一个弹窗，用户看到的就是「乱」。
 async function beginRegister() {
   if (aux.busy || aux.id) return;
-  modalReset('扫码创建应用',
-    '用手机钉钉扫码并在手机上确认：钉钉会以你的身份把应用建好，Client ID / Secret 自动填回表单。',
-    '二维码 15 分钟内有效；扫完请在手机上点「确认创建」。',
-    '正在向钉钉申请二维码…');
+  modalReset(T('扫码创建应用'),
+    T('用手机钉钉扫码并在手机上确认：钉钉会以你的身份把应用建好，Client ID / Secret 自动填回表单。'),
+    T('二维码 15 分钟内有效；扫完请在手机上点「确认创建」。'),
+    T('正在向钉钉申请二维码…'));
   NH.overlay.open('dt-qr');
   aux.busy = true;
   try {
     const r = await papi('/register/start', { method: 'POST', body: {} });
     aux.id = r.id;
     showQR(r.qr_png, r.qr_url);
-    const base = '请用手机钉钉扫码并在手机上确认';
+    const base = T('请用手机钉钉扫码并在手机上确认');
     setStage('waiting', base);
     if (r.expires_in) {
       qs('#dt-qr-tip').textContent =
-        `二维码 ${Math.max(1, Math.round(r.expires_in / 60))} 分钟内有效；扫完请在手机上确认创建。`;
+        T('二维码 {n} 分钟内有效；扫完请在手机上确认创建。', { n: Math.max(1, Math.round(r.expires_in / 60)) });
     }
     startTicker(base);
     clearInterval(aux.timer);
@@ -443,7 +446,7 @@ async function pollRegister() {
 
   stopTicker();
   if (r.status === 'found') { onRegisterFound(r); return; }
-  setStage('error', r.message || '未完成');
+  setStage('error', r.message || T('未完成'));
   stopQR(true);
 }
 
@@ -469,8 +472,8 @@ function onRegisterFound(r) {
   }
 
   NH.overlay.close('#dt-qr');
-  const tail = uid && user ? '单聊目标已填好，保存即可发' : '补上接收目标就能发';
-  toast(r.nick ? `已为「${r.nick}」创建应用，${tail}` : `应用已就绪，${tail}`);
+  const tail = uid && user ? T('单聊目标已填好，保存即可发') : T('补上接收目标就能发');
+  toast(r.nick ? T('已为「{name}」创建应用，{tail}', { name: r.nick, tail }) : T('应用已就绪，{tail}', { tail }));
 
   // 凭证是钉钉刚下发的，顺手验一次：省掉用户再点「检测凭证」。
   verifyCredential(true);
@@ -495,14 +498,14 @@ async function beginFind() {
   if (findAux.busy || findAux.id) return;
   const appKey = qs('#pf-app-key').value.trim();
   const secret = qs('#pf-app-secret').value.trim();
-  if (!appKey) return toast('请先填写 AppKey', 'err');
-  if (!secret && !state.editing) return toast('请先填写 AppSecret', 'err');
+  if (!appKey) return toast(T('请先填写 AppKey'), 'err');
+  if (!secret && !state.editing) return toast(T('请先填写 AppSecret'), 'err');
 
   findAux.busy = true;
   qs('#dt-find-hint').textContent = '';
-  qs('#dt-find-tip').textContent = '正在连接钉钉…';
+  qs('#dt-find-tip').textContent = T('正在连接钉钉…');
   qs('#dt-find-retry').style.display = 'none';
-  findStage('connecting', '正在连接钉钉…');
+  findStage('connecting', T('正在连接钉钉…'));
   NH.overlay.open('dt-find');
 
   try {
@@ -512,8 +515,8 @@ async function beginFind() {
     });
     findAux.id = r.id;
     findAux.fails = 0;
-    findStage('waiting', '正在监听群消息');
-    qs('#dt-find-tip').textContent = `最多等 ${r.expires_in || 150} 秒；先在群里 @ 机器人一句。`;
+    findStage('waiting', T('正在监听群消息'));
+    qs('#dt-find-tip').textContent = T('最多等 {n} 秒；先在群里 @ 机器人一句。', { n: r.expires_in || 150 });
     clearInterval(findAux.timer);
     findAux.timer = setInterval(pollFind, FIND_MS);
   } catch (e) {
@@ -550,7 +553,7 @@ async function pollFind() {
   }
   stopFind(false);
   if (r.status === 'found') { onGroupFound(r); return; }
-  findStage('error', r.message || '没有拿到群会话 ID');
+  findStage('error', r.message || T('没有拿到群会话 ID'));
   qs('#dt-find-retry').style.display = '';
 }
 
@@ -558,10 +561,10 @@ function onGroupFound(r) {
   qs('#pf-target-id').value = r.conversation_id;
   flash(qs('#pf-target-id'));
   if (r.title) {
-    qs('#pf-target-id-hint').textContent = `已识别群「${r.title}」，保存后消息就发到这里。`;
+    qs('#pf-target-id-hint').textContent = T('已识别群「{name}」，保存后消息就发到这里。', { name: r.title });
   }
   NH.overlay.close('#dt-find');
-  toast(r.title ? `已识别群「${r.title}」` : '已填入群会话 ID');
+  toast(r.title ? T('已识别群「{name}」', { name: r.title }) : T('已填入群会话 ID'));
 }
 
 // cancel=true 时才通知后端取消；found 等终态已经结束，不必再打一次。
@@ -592,7 +595,7 @@ function dismissAux() {
 
 /* ---------------- 事件绑定 ---------------- */
 
-qs('#plg-refresh').addEventListener('click', () => { loadAll(); toast('已刷新'); });
+qs('#plg-refresh').addEventListener('click', () => { loadAll(); toast(T('已刷新')); });
 qs('#plg-add').addEventListener('click', () => openForm(null));
 qs('#pf-save').addEventListener('click', () => saveChannel(false));
 qs('#pf-test').addEventListener('click', () => saveChannel(true));

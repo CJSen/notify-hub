@@ -18,6 +18,10 @@
 
   const NH = {};
 
+  // 插件页一律加载 /assets/i18n.js，$t 必然存在；万一被单独引用也不至于炸。
+  const T = (k, v) => (typeof window.$t === 'function' ? window.$t(k, v) : k);
+  NH.t = T;
+
   /* ---------------- DOM ---------------- */
 
   NH.qs = (sel, root) => (root || document).querySelector(sel);
@@ -56,7 +60,7 @@
     });
     let data = null;
     try { data = await res.json(); } catch (_) { /* 非 JSON 响应由下面统一报错 */ }
-    if (res.status === 401) { location.href = '/'; throw new Error('登录已失效'); }
+    if (res.status === 401) { location.href = '/'; throw new Error(T('登录已失效')); }
     if (!res.ok || !data || data.ok === false) {
       throw new Error((data && data.error) || ('HTTP ' + res.status));
     }
@@ -72,13 +76,14 @@
   /* ---------------- 反馈 ---------------- */
 
   // 容器 #toasts 由插件页面自己放（主控样式已提供 .toasts/.toast）。
+  // msg 再过一次 T()：调用点写中文原文即可，已翻译过的串查不到 key 会原样返回，幂等无害。
   NH.toast = (msg, kind) => {
     const box = document.getElementById('toasts');
     if (!box) return;
     const el = document.createElement('div');
     const tone = kind === 'err' ? 'err' : kind === 'warn' ? 'warn' : 'ok';
     el.className = 'toast';
-    el.innerHTML = `<span class="dot dot--${tone}"></span><span>${NH.esc(msg)}</span>`;
+    el.innerHTML = `<span class="dot dot--${tone}"></span><span>${NH.esc(T(msg))}</span>`;
     box.appendChild(el);
     // 出场动画由 .toast 自身负责，退场靠 .out（见主控 app.css）。
     setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 220); }, 3600);
@@ -87,21 +92,22 @@
   /* ---------------- 小工具 ---------------- */
 
   // 相对时间：通道列表里的「最近成功 3 分钟前」。
+  // 语序差异交给词表：英文是 "{n} min ago"，中文是 "{n} 分钟前"。
   NH.relTime = (ts) => {
-    if (!ts) return '从未';
+    if (!ts) return T('从未');
     const s = Math.floor(Date.now() / 1000) - ts;
-    if (s < 60) return '刚刚';
-    if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
-    if (s < 86400) return `${Math.floor(s / 3600)} 小时前`;
-    return `${Math.floor(s / 86400)} 天前`;
+    if (s < 60) return T('刚刚');
+    if (s < 3600) return T('{n} 分钟前', { n: Math.floor(s / 60) });
+    if (s < 86400) return T('{n} 小时前', { n: Math.floor(s / 3600) });
+    return T('{n} 天前', { n: Math.floor(s / 86400) });
   };
 
   // 通道健康徽标：引擎的 status 只有 ok / inactive / 其它（异常）三种落点。
   NH.health = (c) => {
-    if (!c.enabled) return '<span class="st st--idle"><i></i>已禁用</span>';
-    if (c.status === 'ok') return '<span class="st st--ok"><i></i>正常</span>';
-    if (c.status === 'inactive') return '<span class="st st--idle"><i></i>未激活</span>';
-    return '<span class="st st--err"><i></i>异常</span>';
+    if (!c.enabled) return '<span class="st st--idle"><i></i>' + T('已禁用') + '</span>';
+    if (c.status === 'ok') return '<span class="st st--ok"><i></i>' + T('正常') + '</span>';
+    if (c.status === 'inactive') return '<span class="st st--idle"><i></i>' + T('未激活') + '</span>';
+    return '<span class="st st--err"><i></i>' + T('异常') + '</span>';
   };
 
   // 复制文本：优先 Clipboard API，非安全上下文或被拒时退回 execCommand。
@@ -155,7 +161,7 @@
           const n = g.total === undefined || g.total === null ? '' : `<span class="n">${NH.esc(g.total)}</span>`;
           return `<button type="button" class="chip${on.has(g.id) ? ' on' : ''}" data-gid="${NH.esc(g.id)}">${NH.esc(g.name)}${n}</button>`;
         }).join('')
-        : '<span class="hint">还没有分组</span>';
+        : '<span class="hint">' + T('还没有分组') + '</span>';
       NH.qsa('.chip', box).forEach((b) => b.addEventListener('click', () => b.classList.toggle('on')));
       return box;
     },
@@ -249,7 +255,7 @@
       b.disabled = on;
     });
     NH.qsa('.drawer-foot .btn', dw).forEach((b) => {
-      if (b.hasAttribute('data-close')) { b.textContent = on ? '关闭' : '取消'; return; }
+      if (b.hasAttribute('data-close')) { b.textContent = on ? T('关闭') : T('取消'); return; }
       b.style.display = on ? 'none' : '';
     });
   };
@@ -284,6 +290,41 @@
       history.replaceState(null, '', location.pathname);
     }
   };
+
+  /* ---------------- 语言切换 ---------------- */
+
+  // 复用控制台的 .lang 样式，注入到插件页头部动作区最右端。
+  // 词表本身不在本文件：公共词条在 /assets/i18n.provider.js，插件专属词条在各自的 webui/i18n.js。
+  NH.langSwitch = (cls) => {
+    const cur = typeof window.NH_LANG === 'function' ? window.NH_LANG() : 'zh';
+    const btn = (code, label) =>
+      `<button type="button" data-lang="${code}" class="${cur === code ? 'on' : ''}" aria-pressed="${cur === code}">${label}</button>`;
+    return `<div class="lang${cls ? ' ' + cls : ''}" role="group" aria-label="Language">${btn('zh', '中文')}${btn('en', 'EN')}</div>`;
+  };
+
+  // 兼容旧调用点（原 i18n.provider.js 暴露的全局名）。
+  window.NH_LANG_SWITCH = NH.langSwitch;
+
+  const mountLang = () => {
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-lang]');
+      if (b && typeof window.NH_SET_LANG === 'function') window.NH_SET_LANG(b.dataset.lang);
+    });
+    const acts = document.querySelector('.plg-acts');
+    if (!acts || acts.querySelector('.lang')) return;
+    const box = document.createElement('div');
+    box.className = 'plg-lang';
+    box.innerHTML = NH.langSwitch();
+    acts.appendChild(box);
+    // 嵌在主控 iframe 里时外壳（侧栏上方）已有切换器，页内不重复。
+    if (window.self !== window.top) box.style.display = 'none';
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mountLang);
+  } else {
+    mountLang();
+  }
 
   window.NH = NH;
 })();

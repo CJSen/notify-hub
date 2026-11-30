@@ -573,6 +573,14 @@
   window.NH_LANG = function () { return lang; };
   window.NH_LOCALE = function () { return lang === 'en' ? 'en-US' : 'zh-CN'; };
 
+  // 插件页（provider）自带词表：先加载本文件，再调 NH_I18N_ADD 合并进去，
+  // 于是控制台与插件页共用同一套 $t 与语言偏好（localStorage.nh_lang）。
+  // 重复 key 以插件页为准——插件最清楚自己那句话的语境。
+  window.NH_I18N_ADD = function (dict) {
+    if (!dict) return;
+    Object.keys(dict).forEach(function (k) { EN[k] = dict[k]; });
+  };
+
   // $t('中文原文', { n: 3 })：英文查表，{x} 用 vars 替换
   window.$t = function (key, vars) {
     var out = lookup(key);
@@ -603,7 +611,10 @@
       el.title = v;
       el.setAttribute('aria-label', v);
     });
-    document.title = $t('notify-hub · 控制台');
+    // 插件页的标题由各插件自己按元数据设置，这里不覆盖。
+    if (document.documentElement.dataset.page !== 'provider') {
+      document.title = $t('notify-hub · 控制台');
+    }
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', localizeStatic);

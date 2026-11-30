@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-page="provider">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,36 +11,36 @@
 <body>
 <header class="plg-bar">
   <div class="plg-bar-in">
-    <a class="plg-back" href="/"><svg class="i"><use href="/assets/icons.svg#i-home"/></svg><span>控制台</span></a>
+    <a class="plg-back" href="/"><svg class="i"><use href="/assets/icons.svg#i-home"/></svg><span data-i18n="控制台">控制台</span></a>
     <div class="plg-title">
       <span class="tbadge">飞书</span>
       <h1>飞书 Bot</h1>
       <span class="plg-ver" id="plg-ver"></span>
     </div>
     <div class="plg-acts">
-      <button class="btn btn-line" id="plg-refresh"><svg><use href="/assets/icons.svg#i-refresh"/></svg>刷新</button>
-      <button class="btn btn-primary" id="plg-add"><svg><use href="/assets/icons.svg#i-plus"/></svg>新增通道</button>
+      <button class="btn btn-line" id="plg-refresh"><svg><use href="/assets/icons.svg#i-refresh"/></svg><span data-i18n="刷新">刷新</span></button>
+      <button class="btn btn-primary" id="plg-add"><svg><use href="/assets/icons.svg#i-plus"/></svg><span data-i18n="新增通道">新增通道</span></button>
     </div>
   </div>
 </header>
 
 <main class="plg-main">
   <div class="wrap">
-    <p class="plg-sub">走飞书「企业自建应用机器人」：用 App ID / App Secret 换 tenant_access_token 再投递。扫一次码就能把应用建好并拿到凭证——选「单聊」时连群都不用建，直接把消息发到你和机器人的私聊。</p>
+    <p class="plg-sub" data-i18n="走飞书「企业自建应用机器人」：用 App ID / App Secret 换 tenant_access_token 再投递。扫一次码就能把应用建好并拿到凭证——选「单聊」时连群都不用建，直接把消息发到你和机器人的私聊。">走飞书「企业自建应用机器人」：用 App ID / App Secret 换 tenant_access_token 再投递。扫一次码就能把应用建好并拿到凭证——选「单聊」时连群都不用建，直接把消息发到你和机器人的私聊。</p>
     <div class="card">
       <div class="plg-card-head">
         <div>
-          <h3>已接入通道</h3>
+          <h3 data-i18n="已接入通道">已接入通道</h3>
           <span class="sub" id="plg-count">—</span>
         </div>
-        <div class="plg-hint">一个通道 = 一个接收会话</div>
+        <div class="plg-hint" data-i18n="一个通道 = 一个接收会话">一个通道 = 一个接收会话</div>
       </div>
       <div class="tbl-wrap"><table class="tbl" id="plg-tbl"><thead><tr>
-        <th style="width:26%">通道</th><th style="width:22%">接收目标</th>
-        <th style="width:14%">应用</th><th style="width:14%">状态</th>
-        <th style="width:10%">启用</th><th class="r" style="width:14%">操作</th></tr></thead>
+        <th style="width:26%" data-i18n="通道">通道</th><th style="width:22%" data-i18n="接收目标">接收目标</th>
+        <th style="width:14%" data-i18n="应用">应用</th><th style="width:14%" data-i18n="状态">状态</th>
+        <th style="width:10%" data-i18n="启用">启用</th><th class="r" style="width:14%" data-i18n="操作">操作</th></tr></thead>
         <tbody id="plg-rows"></tbody></table></div>
-      <div class="card-foot">投递记录、失败原因与重试都在控制台的「投递日志」里查看。230002 表示机器人不在该会话中，99991672 表示应用缺权限。</div>
+      <div class="card-foot" data-i18n="投递记录、失败原因与重试都在控制台的「投递日志」里查看。230002 表示机器人不在该会话中，99991672 表示应用缺权限。">投递记录、失败原因与重试都在控制台的「投递日志」里查看。230002 表示机器人不在该会话中，99991672 表示应用缺权限。</div>
     </div>
   </div>
 </main>
@@ -51,29 +51,29 @@
   <div class="drawer-head">
     <div style="flex:1">
       <h2 id="dw-channel-t">新增通道</h2>
-      <p>扫一次码就能把应用建好并拿到凭证；选「单聊」时不需要建群。</p>
+      <p data-i18n="扫一次码就能把应用建好并拿到凭证；选「单聊」时不需要建群。">扫一次码就能把应用建好并拿到凭证；选「单聊」时不需要建群。</p>
     </div>
-    <button class="icon-btn" data-close aria-label="关闭"><svg><use href="/assets/icons.svg#i-x"/></svg></button>
+    <button class="icon-btn" data-close data-i18n-title="关闭" aria-label="关闭"><svg><use href="/assets/icons.svg#i-x"/></svg></button>
   </div>
   <div class="drawer-body">
     <div class="form-grid">
       <div class="f">
-        <label for="pf-name">通道名称 <span class="req">*</span></label>
+        <label for="pf-name"><span data-i18n="通道名称">通道名称</span> <span class="req">*</span></label>
         <input class="input" id="pf-name" autocomplete="off" maxlength="64" placeholder="研发群告警">
-        <span class="hint">1–64 字符，与分组名共用命名空间，全局唯一。</span>
+        <span class="hint" data-i18n="1–64 字符，与分组名共用命名空间，全局唯一。">1–64 字符，与分组名共用命名空间，全局唯一。</span>
       </div>
 
       <div class="f">
-        <span class="f-label">所属分组 <span class="tag">可选 · 多选</span></span>
+        <span class="f-label"><span data-i18n="所属分组">所属分组</span> <span class="tag" data-i18n="可选 · 多选">可选 · 多选</span></span>
         <div class="chips" id="pf-groups"></div>
-        <span class="hint">选中后调用方把 <span class="mono" style="font-size:10.5px">target</span> 写成组名即可一次送达组内所有通道。</span>
+        <span class="hint" data-i18n-html="选中后调用方把 target 写成组名即可一次送达组内所有通道。">选中后调用方把 <span class="mono" style="font-size:10.5px">target</span> 写成组名即可一次送达组内所有通道。</span>
       </div>
 
       <div class="f">
-        <span class="f-label">接收方式 <span class="req">*</span></span>
+        <span class="f-label"><span data-i18n="接收方式">接收方式</span> <span class="req">*</span></span>
         <div class="seg seg--lg" style="width:100%;justify-content:stretch" id="pf-target-type">
-          <button type="button" data-tt="p2p" class="on" style="flex:1">单聊</button>
-          <button type="button" data-tt="group" style="flex:1">群聊</button>
+          <button type="button" data-tt="p2p" class="on" style="flex:1" data-i18n="单聊">单聊</button>
+          <button type="button" data-tt="group" style="flex:1" data-i18n="群聊">群聊</button>
         </div>
         <span class="hint" id="pf-target-hint">单聊：消息落到你和机器人的私聊，不需要建群。</span>
       </div>
@@ -82,10 +82,10 @@
         <label for="pf-app-id">App ID <span class="req">*</span></label>
         <div class="input-group">
           <input class="input mono" id="pf-app-id" autocomplete="off" spellcheck="false" style="font-size:12px" placeholder="cli_xxxxxxxxxxxxxxxx">
-          <button class="addon-btn" id="pf-verify" type="button" style="width:78px;font-size:11.5px;color:var(--ink-2)">检测凭证</button>
+          <button class="addon-btn" id="pf-verify" type="button" style="width:78px;font-size:11.5px;color:var(--ink-2)" data-i18n="检测凭证">检测凭证</button>
         </div>
         <div class="inline" style="gap:6px;margin-top:6px">
-          <button class="btn btn-line btn-sm" id="pf-register" type="button">扫码创建应用</button>
+          <button class="btn btn-line btn-sm" id="pf-register" type="button" data-i18n="扫码创建应用">扫码创建应用</button>
         </div>
         <span class="hint" id="pf-verify-state">以 cli_ 开头。也可以扫码自动创建，凭证和 open_id 一次填好。</span>
       </div>
@@ -93,7 +93,7 @@
       <div class="f">
         <label for="pf-app-secret">App Secret <span class="req">*</span></label>
         <input class="input mono" id="pf-app-secret" type="password" autocomplete="new-password" spellcheck="false" style="font-size:12px" placeholder="开发者后台可查看">
-        <span class="hint">密钥不回填明文：保存后再编辑时留空表示不修改。</span>
+        <span class="hint" data-i18n="密钥不回填明文：保存后再编辑时留空表示不修改。">密钥不回填明文：保存后再编辑时留空表示不修改。</span>
       </div>
 
       <div class="f">
@@ -107,76 +107,79 @@
 
       <div class="form-grid c2">
         <div class="f">
-          <label for="pf-rate">本地令牌桶速率</label>
+          <label for="pf-rate" data-i18n="本地令牌桶速率">本地令牌桶速率</label>
           <div class="input-group">
             <input class="input num" id="pf-rate" value="100" min="0" step="0.1">
-            <span class="addon">条 / 分</span>
+            <span class="addon" data-i18n="条 / 分">条 / 分</span>
           </div>
-          <span class="hint">默认 100，只能调低。</span>
+          <span class="hint" data-i18n="默认 100，只能调低。">默认 100，只能调低。</span>
         </div>
         <div class="f">
-          <label for="pf-timeout">单次超时</label>
+          <label for="pf-timeout" data-i18n="单次超时">单次超时</label>
           <div class="input-group">
             <input class="input num" id="pf-timeout" value="0" min="0" max="60">
-            <span class="addon">秒</span>
+            <span class="addon" data-i18n="秒">秒</span>
           </div>
-          <span class="hint">0 表示沿用全局设置。</span>
+          <span class="hint" data-i18n="0 表示沿用全局设置。">0 表示沿用全局设置。</span>
         </div>
       </div>
 
       <label class="check" style="margin-top:2px">
         <input type="checkbox" id="pf-enabled" checked>
-        <span>启用该通道<p class="hint" style="margin-top:1px">关闭后仍保留配置，调用时记 <span class="mono" style="font-size:11px">skipped</span>，不计为失败。</p></span>
+        <span><span data-i18n="启用该通道">启用该通道</span><p class="hint" style="margin-top:1px" data-i18n-html="关闭后仍保留配置，调用时记 skipped，不计为失败。">关闭后仍保留配置，调用时记 <span class="mono" style="font-size:11px">skipped</span>，不计为失败。</p></span>
       </label>
     </div>
   </div>
   <div class="drawer-foot">
-    <button class="btn btn-quiet" data-close>取消</button>
+    <button class="btn btn-quiet" data-close data-i18n="取消">取消</button>
     <div class="spacer"></div>
-    <button class="btn btn-line" id="pf-send-test">试发一条</button>
-    <button class="btn btn-line" id="pf-test">保存并测试</button>
-    <button class="btn btn-primary" id="pf-save">保存通道</button>
+    <button class="btn btn-line" id="pf-send-test" data-i18n="试发一条">试发一条</button>
+    <button class="btn btn-line" id="pf-test" data-i18n="保存并测试">保存并测试</button>
+    <button class="btn btn-primary" id="pf-save" data-i18n="保存通道">保存通道</button>
   </div>
 </div>
 
 <!-- 弹窗：扫码创建应用 / 选择接收群 / 选择接收人（共用，标题与内容由 JS 切换） -->
 <div class="modal" id="fs-qr" role="dialog" aria-modal="true" aria-labelledby="fs-qr-t">
   <div class="modal-head">
-    <h2 id="fs-qr-t">扫码创建应用</h2>
-    <p id="fs-qr-d">用手机飞书扫码并在手机上确认，凭证会自动填好。</p>
+    <h2 id="fs-qr-t" data-i18n="扫码创建应用">扫码创建应用</h2>
+    <p id="fs-qr-d" data-i18n="用手机飞书扫码并在手机上确认，凭证会自动填好。">用手机飞书扫码并在手机上确认，凭证会自动填好。</p>
   </div>
   <div class="modal-body">
     <div class="plg-qr" id="fs-qr-box">
       <img id="fs-qr-img" alt="飞书扫码" width="200" height="200">
-      <div class="plg-qr-ph"><span class="plg-spin"></span><span>正在生成二维码…</span></div>
+      <div class="plg-qr-ph"><span class="plg-spin"></span><span data-i18n="正在生成二维码…">正在生成二维码…</span></div>
     </div>
     <div class="plg-chats" id="fs-chats">
       <div class="plg-chats-bar">
-        <span id="fs-chats-count" class="hint">可选目标</span>
-        <button class="btn btn-quiet btn-sm" id="fs-chats-reload" type="button">刷新</button>
+        <span id="fs-chats-count" class="hint" data-i18n="可选目标">可选目标</span>
+        <button class="btn btn-quiet btn-sm" id="fs-chats-reload" type="button" data-i18n="刷新">刷新</button>
       </div>
       <div class="plg-chats-list" id="fs-chats-list"></div>
     </div>
     <div class="inline plg-qr-line" style="gap:8px;margin-top:10px;align-items:center">
       <span class="plg-spin"></span>
-      <span class="st st--info"><i></i><span id="fs-qr-state">正在生成二维码…</span></span>
+      <span class="st st--info"><i></i><span id="fs-qr-state" data-i18n="正在生成二维码…">正在生成二维码…</span></span>
     </div>
     <div class="plg-wait" id="fs-qr-bar"></div>
-    <span class="hint" style="display:block;margin-top:8px" id="fs-qr-tip">二维码 10 分钟内有效。</span>
+    <span class="hint" style="display:block;margin-top:8px" id="fs-qr-tip" data-i18n="二维码 10 分钟内有效。">二维码 10 分钟内有效。</span>
     <div class="inline" style="gap:8px;margin-top:8px">
-      <a class="btn btn-quiet btn-sm" id="fs-qr-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none"><svg><use href="/assets/icons.svg#i-arrow"/></svg>在浏览器打开</a>
+      <a class="btn btn-quiet btn-sm" id="fs-qr-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none"><svg><use href="/assets/icons.svg#i-arrow"/></svg><span data-i18n="在浏览器打开">在浏览器打开</span></a>
     </div>
   </div>
   <div class="modal-foot">
-    <button class="btn btn-quiet" id="fs-qr-retry" type="button" style="display:none">重新生成</button>
+    <button class="btn btn-quiet" id="fs-qr-retry" type="button" style="display:none" data-i18n="重新生成">重新生成</button>
     <div class="spacer"></div>
-    <button class="btn btn-line" id="fs-qr-close" type="button">关闭</button>
+    <button class="btn btn-line" id="fs-qr-close" type="button" data-i18n="关闭">关闭</button>
   </div>
 </div>
 
 <div class="toasts" id="toasts"></div>
 <!-- 公共工具由主控提供：请求/CSRF/toast/浮层/只读态/嵌入适配 -->
+<script src="/assets/i18n.js"></script>
+<script src="/assets/i18n.provider.js"></script>
 <script src="/assets/plugin.js"></script>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

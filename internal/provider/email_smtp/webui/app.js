@@ -4,6 +4,8 @@
 'use strict';
 
 const { api, papi, toast, esc, icon, qs, qsa, relTime, health } = NH;
+// 文案统一走词表：中文原文即 key，英文缺省回退中文。
+const T = NH.t;
 
 const state = { meta: null, channels: [], groups: [], editing: null };
 
@@ -52,11 +54,11 @@ async function loadAll() {
 
 function renderList() {
   const rows = state.channels;
-  qs('#plg-count').textContent = `${rows.length} 个通道 · ${rows.filter((c) => c.enabled).length} 个启用`;
+  qs('#plg-count').textContent = T('{n} 个通道 · {m} 个启用', { n: rows.length, m: rows.filter((c) => c.enabled).length });
   if (!rows.length) {
     qs('#plg-rows').innerHTML = `<tr><td colspan="6"><div class="plg-empty">
-      <p>还没有邮件通道</p>
-      <button class="btn btn-primary btn-sm" id="plg-empty-add">${icon('i-plus')}新增第一个通道</button>
+      <p>${esc(T('还没有邮件通道'))}</p>
+      <button class="btn btn-primary btn-sm" id="plg-empty-add">${icon('i-plus')}${esc(T('新增第一个通道'))}</button>
     </div></td></tr>`;
     qs('#plg-empty-add').addEventListener('click', () => openForm(null));
     return;
@@ -68,17 +70,17 @@ function renderList() {
     return `<tr data-row="${esc(c.id)}">
       <td><div class="name"><b>${esc(c.name)}</b>
         <div class="mono" style="font-size:10.5px;color:var(--ink-4)">${
-          c.is_fallback ? '兜底通道' : c.groups && c.groups.length ? '属于 ' + c.groups.map((g) => esc(g.name)).join('、') : '未加入分组'
+          c.is_fallback ? esc(T('兜底通道')) : c.groups && c.groups.length ? esc(T('属于 {names}', { names: c.groups.map((g) => g.name).join('、') })) : esc(T('未加入分组'))
         }</div></div></td>
       <td class="mono" style="font-size:11px;color:var(--ink-3)"><span class="trunc" title="${esc(to)}">${esc(to || '—')}</span></td>
       <td class="mono" style="font-size:11px;color:var(--ink-3)"><span class="trunc" title="${esc(server)}">${esc(server)}</span>
-        <div class="hint" style="margin-top:2px">${esc(TLS_TEXT[cfg.tls_mode] || cfg.tls_mode || 'STARTTLS')}${cfg.from_name ? ' · ' + esc(cfg.from_name) : ''}</div></td>
-      <td>${health(c)}<div class="hint" style="margin-top:2px">最近成功 ${relTime(c.last_ok_at)}</div></td>
+        <div class="hint" style="margin-top:2px">${esc(TLS_TEXT[cfg.tls_mode] ? T(TLS_TEXT[cfg.tls_mode]) : (cfg.tls_mode || 'STARTTLS'))}${cfg.from_name ? ' · ' + esc(cfg.from_name) : ''}</div></td>
+      <td>${health(c)}<div class="hint" style="margin-top:2px">${esc(T('最近成功'))} ${esc(relTime(c.last_ok_at))}</div></td>
       <td><label class="sw"><input type="checkbox" ${c.enabled ? 'checked' : ''} data-toggle="${esc(c.id)}"><span class="sw-track"></span></label></td>
       <td class="r"><div class="row-act">
-        <button class="icon-btn" title="测试发送" data-test="${esc(c.id)}">${icon('i-send')}</button>
-        <button class="icon-btn" title="编辑" data-edit="${esc(c.id)}">${icon('i-edit')}</button>
-        <button class="icon-btn" title="删除" data-del="${esc(c.id)}">${icon('i-trash')}</button>
+        <button class="icon-btn" title="${esc(T('测试发送'))}" data-test="${esc(c.id)}">${icon('i-send')}</button>
+        <button class="icon-btn" title="${esc(T('编辑'))}" data-edit="${esc(c.id)}">${icon('i-edit')}</button>
+        <button class="icon-btn" title="${esc(T('删除'))}" data-del="${esc(c.id)}">${icon('i-trash')}</button>
       </div></td>
     </tr>`;
   }).join('');
@@ -88,10 +90,10 @@ function renderList() {
 function bindRows() {
   qsa('[data-test]').forEach((b) => b.addEventListener('click', async () => {
     b.disabled = true;
-    toast('正在发送测试邮件…', 'warn');
+    toast(T('正在发送测试邮件…'), 'warn');
     try {
       const r = await api(`/channels/${b.dataset.test}/test`, { method: 'POST' });
-      toast(r.errcode === 0 ? '测试邮件已投递' : `测试失败：${r.errmsg}`, r.errcode === 0 ? 'ok' : 'err');
+      toast(r.errcode === 0 ? T('测试邮件已投递') : T('测试失败：{msg}', { msg: r.errmsg }), r.errcode === 0 ? 'ok' : 'err');
       await loadAll();
     } catch (e) { toast(e.message, 'err'); }
     b.disabled = false;
@@ -106,11 +108,11 @@ function bindRows() {
     const c = state.channels.find((x) => x.id === b.dataset.del);
     if (!c) return;
     const refs = (c.groups || []).length;
-    confirmDialog(`删除通道 ${c.name}？`,
-      refs ? `该通道被 ${refs} 个分组引用，删除后会级联移除成员关系，但不会删除分组。` : '删除后名称会被释放，投递记录仍可追溯。',
+    confirmDialog(T('删除通道 {name}？', { name: c.name }),
+      refs ? T('该通道被 {n} 个分组引用，删除后会级联移除成员关系，但不会删除分组。', { n: refs }) : T('删除后名称会被释放，投递记录仍可追溯。'),
       async () => {
         await api(`/channels/${c.id}`, { method: 'DELETE' });
-        toast('通道已删除');
+        toast(T('通道已删除'));
         await loadAll();
         NH.embed.changed();
       });
@@ -118,7 +120,7 @@ function bindRows() {
   qsa('[data-toggle]').forEach((el) => el.addEventListener('change', async () => {
     try {
       await api(`/channels/${el.dataset.toggle}/enabled`, { method: 'POST', body: { enabled: el.checked } });
-      toast('已更新，2s 内生效');
+      toast(T('已更新，2s 内生效'));
       await loadAll();
       NH.embed.changed();
     } catch (e) { toast(e.message, 'err'); el.checked = !el.checked; }
@@ -132,7 +134,7 @@ function setPassVisible(on) {
   const eye = qs('#pf-pass-eye');
   if (!input || !eye) return;
   input.type = on ? 'text' : 'password';
-  const title = on ? '隐藏密码' : '显示密码';
+  const title = on ? T('隐藏密码') : T('显示密码');
   eye.innerHTML = icon(on ? 'i-eye-off' : 'i-eye');
   eye.title = title;
   eye.setAttribute('aria-label', title);
@@ -143,15 +145,16 @@ function setPassVisible(on) {
 function syncPortHint(prevMode) {
   const mode = qs('#pf-tls').value;
   const port = qs('#pf-port');
-  qs('#pf-port-hint').textContent = `STARTTLS 常用 587，SSL 常用 465，不加密常用 25（当前选择 ${TLS_TEXT[mode] || mode}）。`;
+  qs('#pf-port-hint').textContent = T('STARTTLS 常用 587，SSL 常用 465，不加密常用 25（当前选择 {mode}）。', { mode: TLS_TEXT[mode] ? T(TLS_TEXT[mode]) : mode });
   if (!port.value || port.value === PORT_HINT[prevMode]) port.value = PORT_HINT[mode] || '';
 }
 
 function openForm(id, readonly) {
   const c = id ? state.channels.find((x) => x.id === id) : null;
-  if (id && !c) { toast('通道不存在', 'err'); return; }
+  if (id && !c) { toast(T('通道不存在'), 'err'); return; }
   state.editing = c || null;
-  qs('#dw-channel-t').textContent = readonly && c ? `通道详情 · ${c.name}` : (c ? `编辑通道 · ${c.name}` : '新增邮件通道');
+  qs('#dw-channel-t').textContent = readonly && c ? T('通道详情 · {name}', { name: c.name })
+    : (c ? T('编辑通道 · {name}', { name: c.name }) : T('新增邮件通道'));
   qs('#pf-name').value = c ? c.name : '';
 
   const cfg = (c && c.config) || {};
@@ -171,13 +174,13 @@ function openForm(id, readonly) {
   const hasPass = !!(c && c.has_secret && c.has_secret.password);
   const pass = qs('#pf-pass');
   pass.value = '';
-  pass.placeholder = hasPass ? '已设置，留空表示不修改' : '授权码 / 密码';
+  pass.placeholder = hasPass ? T('已设置，留空表示不修改') : T('授权码 / 密码');
   setPassVisible(false);
   qs('#pf-probe-state').textContent = '';
 
   qs('#pf-timeout').value = c && c.timeout_ms ? c.timeout_ms / 1000 : 0;
   qs('#pf-rate').value = c ? c.rate_per_min : 10;
-  qs('#pf-rate-hint').textContent = `平台无明确上限，默认 ${(c && c.rate_limit) || 10} 封/分，避免被判为垃圾邮件源。`;
+  qs('#pf-rate-hint').textContent = T('平台无明确上限，默认 {n} 封/分，避免被判为垃圾邮件源。', { n: (c && c.rate_limit) || 10 });
   qs('#pf-enabled').checked = c ? c.enabled : true;
   NH.groups.mount('#pf-groups', state.groups, c);
   updateCurl();
@@ -185,7 +188,7 @@ function openForm(id, readonly) {
 
   const p = qs('#dw-channel .drawer-head p');
   p.dataset.orig = p.dataset.orig || p.textContent;
-  p.textContent = readonly ? '只读明细。需要修改请在通道列表中点「编辑」。' : p.dataset.orig;
+  p.textContent = readonly ? T('只读明细。需要修改请在通道列表中点「编辑」。') : p.dataset.orig;
   NH.readonly('dw-channel', !!readonly);
   openDrawer('dw-channel');
 }
@@ -237,10 +240,10 @@ function formBody(withSecret) {
 async function save(testAfter) {
   const name = qs('#pf-name').value.trim();
   const cfg = formConfig();
-  if (!name) return toast('请填写通道名称', 'err');
-  if (!cfg.host) return toast('请填写 SMTP 服务器', 'err');
-  if (!cfg.to) return toast('请填写收件人', 'err');
-  if (!state.editing && !cfg.password && qs('#pf-user').value.trim()) return toast('请填写密码 / 授权码', 'err');
+  if (!name) return toast(T('请填写通道名称'), 'err');
+  if (!cfg.host) return toast(T('请填写 SMTP 服务器'), 'err');
+  if (!cfg.to) return toast(T('请填写收件人'), 'err');
+  if (!state.editing && !cfg.password && qs('#pf-user').value.trim()) return toast(T('请填写密码 / 授权码'), 'err');
   const body = {
     name,
     type: (state.meta && state.meta.channel_type) || '',
@@ -250,7 +253,7 @@ async function save(testAfter) {
     groups: NH.groups.pick('#pf-groups'),
     config: cfg,
   };
-  if (!body.type) return toast('插件元数据未就绪，请刷新页面', 'err');
+  if (!body.type) return toast(T('插件元数据未就绪，请刷新页面'), 'err');
   const btn = testAfter ? qs('#pf-test') : qs('#pf-save');
   btn.disabled = true;
   try {
@@ -258,12 +261,12 @@ async function save(testAfter) {
     if (id) await api(`/channels/${id}`, { method: 'PUT', body });
     else { const r = await api('/channels', { method: 'POST', body }); id = r.id; }
     closeDrawers();
-    toast(testAfter ? '已保存，正在发送测试邮件…' : '通道已保存');
+    toast(testAfter ? T('已保存，正在发送测试邮件…') : T('通道已保存'));
     await loadAll();
     NH.embed.changed();
     if (testAfter) {
       const r = await api(`/channels/${id}/test`, { method: 'POST' });
-      toast(r.errcode === 0 ? '测试邮件已投递' : `测试失败：${r.errmsg}`, r.errcode === 0 ? 'ok' : 'err');
+      toast(r.errcode === 0 ? T('测试邮件已投递') : T('测试失败：{msg}', { msg: r.errmsg }), r.errcode === 0 ? 'ok' : 'err');
     }
     state.editing = null;
   } catch (e) { toast(e.message, 'err'); }
@@ -274,16 +277,16 @@ async function save(testAfter) {
 
 async function probe() {
   const b = formBody(true);
-  if (!b.host) return toast('请先填写 SMTP 服务器', 'err');
-  if (b.username && !b.password) return toast('请先填写密码 / 授权码', 'err');
+  if (!b.host) return toast(T('请先填写 SMTP 服务器'), 'err');
+  if (b.username && !b.password) return toast(T('请先填写密码 / 授权码'), 'err');
   const btn = qs('#pf-probe');
   const out = qs('#pf-probe-state');
   btn.disabled = true;
-  out.textContent = '连接中…';
+  out.textContent = T('连接中…');
   try {
     const r = await papi('/probe', { method: 'POST', body: b });
-    out.textContent = `已连接 ${r.host || ''} · ${r.latency_ms}ms${r.auth ? ' · 认证通过' : ''}`;
-    toast('SMTP 连接与认证正常');
+    out.textContent = T('已连接 {host} · {ms}ms{auth}', { host: r.host || '', ms: r.latency_ms, auth: r.auth ? T(' · 认证通过') : '' });
+    toast(T('SMTP 连接与认证正常'));
   } catch (e) {
     out.textContent = e.message;
     toast(e.message, 'err');
@@ -293,17 +296,17 @@ async function probe() {
 
 async function sendTest() {
   const b = formBody(true);
-  if (!b.host) return toast('请先填写 SMTP 服务器', 'err');
-  if (!b.to) return toast('请先填写收件人', 'err');
-  b.subject = `notify-hub 测试邮件 · ${new Date().toLocaleString('zh-CN')}`;
-  b.text = `这是一封来自 notify-hub 的测试邮件。\n\n收件人：${b.to}\n时间：${new Date().toLocaleString('zh-CN')}`;
+  if (!b.host) return toast(T('请先填写 SMTP 服务器'), 'err');
+  if (!b.to) return toast(T('请先填写收件人'), 'err');
+  b.subject = T('notify-hub 测试邮件 · {time}', { time: new Date().toLocaleString(NH_LOCALE()) });
+  b.text = T('这是一封来自 notify-hub 的测试邮件。\n\n收件人：{to}\n时间：{time}', { to: b.to, time: new Date().toLocaleString(NH_LOCALE()) });
   const btn = qs('#pf-send-test');
   btn.disabled = true;
-  toast('正在试发…', 'warn');
+  toast(T('正在试发…'), 'warn');
   try {
     const r = await papi('/send-test', { method: 'POST', body: b });
-    if (r.ok) toast(`已投递（Message-ID=${r.message_id || '—'}）`);
-    else toast(`试发失败：${r.error}`, 'err');
+    if (r.ok) toast(T('已投递（Message-ID={id}）', { id: r.message_id || '—' }));
+    else toast(T('试发失败：{msg}', { msg: r.error }), 'err');
   } catch (e) { toast(e.message, 'err'); }
   btn.disabled = false;
 }
@@ -316,14 +319,14 @@ function updateCurl() {
   el.innerHTML = `<span class="k">curl</span> -X POST ${esc(location.origin)}/api/v1/notify \
   -H <span class="s">"Authorization: Bearer $NH_TOKEN"</span> \
   -H <span class="s">"Content-Type: application/json"</span> \
-  -d <span class="s">'{"target":"<b class="t">${esc(name)}</b>","title":"构建失败","content":"分支 main 提交 3f2a1b 构建失败","link":"https://ci.example.com/b/1"}'</span>`;
+  -d <span class="s">'{"target":"<b class="t">${esc(name)}</b>","title":"${esc(T('构建失败'))}","content":"${esc(T('分支 main 提交 3f2a1b 构建失败'))}","link":"https://ci.example.com/b/1"}'</span>`;
 }
 
 async function copyCurl() {
   const el = qs('#pf-curl');
   if (!el) return;
   const ok = await NH.copy(el.innerText);
-  toast(ok ? '已复制' : '复制失败，请手动选择', ok ? 'ok' : 'err');
+  toast(ok ? T('已复制') : T('复制失败，请手动选择'), ok ? 'ok' : 'err');
 }
 
 /* ---------------- 浮层 ---------------- */
@@ -343,7 +346,7 @@ function closeModals() {
   NH.overlay.close('.modal.on');
 }
 
-function confirmDialog(title, desc, onOk, okLabel = '确认') {
+function confirmDialog(title, desc, onOk, okLabel = T('确认')) {
   qs('#md-confirm-t').textContent = title;
   qs('#md-confirm-d').textContent = desc;
   qs('#md-confirm-ok').textContent = okLabel;
@@ -360,7 +363,7 @@ function confirmDialog(title, desc, onOk, okLabel = '确认') {
 NH.overlay.wire();
 
 qs('#plg-add').addEventListener('click', () => openForm(null));
-qs('#plg-refresh').addEventListener('click', async () => { await loadAll(); toast('已刷新'); });
+qs('#plg-refresh').addEventListener('click', async () => { await loadAll(); toast(T('已刷新')); });
 qs('#pf-name').addEventListener('input', updateCurl);
 qs('#pf-curl-copy').addEventListener('click', copyCurl);
 qs('#pf-save').addEventListener('click', () => save(false));

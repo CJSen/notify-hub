@@ -11,6 +11,8 @@
 'use strict';
 
 const { api, papi, toast, esc, icon, qs, qsa, health, relTime } = NH;
+// 文案统一走词表：中文原文即 key，英文缺省回退中文。
+const T = NH.t;
 
 const state = { meta: null, channels: [], groups: [], editing: null };
 // 选目标弹窗的临时态。mode 有三种：register（扫码建应用）/ group（选群）/ p2p（选人）。
@@ -73,18 +75,18 @@ function targetCell(cfg) {
   if (!id) return '<span class="hint">—</span>';
   const group = c.target_type === 'group' || (!c.target_type && !!c.chat_id);
   if (group) {
-    return `<span class="mono" style="font-size:11px" title="${esc(id)}">群 · ${esc(id.slice(0, 9))}…</span>`;
+    return `<span class="mono" style="font-size:11px" title="${esc(id)}">${esc(T('群'))} · ${esc(id.slice(0, 9))}…</span>`;
   }
-  return `<span class="mono" style="font-size:11px" title="${esc(id)}">单聊 · ${esc(id)}</span>`;
+  return `<span class="mono" style="font-size:11px" title="${esc(id)}">${esc(T('单聊'))} · ${esc(id)}</span>`;
 }
 
 function renderList() {
   const rows = state.channels;
-  qs('#plg-count').textContent = `${rows.length} 个通道 · ${rows.filter((c) => c.enabled).length} 个启用`;
+  qs('#plg-count').textContent = T('{n} 个通道 · {m} 个启用', { n: rows.length, m: rows.filter((c) => c.enabled).length });
   if (!rows.length) {
     qs('#plg-rows').innerHTML = `<tr><td colspan="6"><div class="plg-empty">
-      <p>还没有飞书通道</p>
-      <button class="btn btn-primary btn-sm" id="plg-empty-add">${icon('i-plus')}新增第一个通道</button>
+      <p>${esc(T('还没有飞书通道'))}</p>
+      <button class="btn btn-primary btn-sm" id="plg-empty-add">${icon('i-plus')}${esc(T('新增第一个通道'))}</button>
     </div></td></tr>`;
     qs('#plg-empty-add').addEventListener('click', () => openForm(null));
     return;
@@ -92,25 +94,25 @@ function renderList() {
   qs('#plg-rows').innerHTML = rows.map((c) => `<tr data-row="${esc(c.id)}">
     <td><div class="name"><b>${esc(c.name)}</b>
       <div class="mono" style="font-size:10.5px;color:var(--ink-4)">${
-        c.is_fallback ? '兜底通道' : c.groups && c.groups.length ? '属于 ' + c.groups.map((g) => esc(g.name)).join('、') : '未加入分组'
+        c.is_fallback ? esc(T('兜底通道')) : c.groups && c.groups.length ? esc(T('属于 {names}', { names: c.groups.map((g) => g.name).join('、') })) : esc(T('未加入分组'))
       }</div></div></td>
     <td>${targetCell(c.config)}</td>
     <td><span class="mono" style="font-size:11px">${esc((c.config || {}).app_id || '—')}</span></td>
-    <td>${health(c)}<div class="hint" style="margin-top:2px">最近成功 ${relTime(c.last_ok_at)}</div></td>
+    <td>${health(c)}<div class="hint" style="margin-top:2px">${esc(T('最近成功'))} ${esc(relTime(c.last_ok_at))}</div></td>
     <td><label class="sw"><input type="checkbox" data-toggle="${esc(c.id)}" ${c.enabled ? 'checked' : ''}><span class="sw-track"></span></label></td>
     <td class="r"><div class="row-act">
-      <button class="icon-btn" title="测试发送" data-test="${esc(c.id)}">${icon('i-send')}</button>
-      <button class="icon-btn" title="编辑" data-edit="${esc(c.id)}">${icon('i-edit')}</button>
-      <button class="icon-btn" title="删除" data-del="${esc(c.id)}">${icon('i-trash')}</button>
+      <button class="icon-btn" title="${esc(T('测试发送'))}" data-test="${esc(c.id)}">${icon('i-send')}</button>
+      <button class="icon-btn" title="${esc(T('编辑'))}" data-edit="${esc(c.id)}">${icon('i-edit')}</button>
+      <button class="icon-btn" title="${esc(T('删除'))}" data-del="${esc(c.id)}">${icon('i-trash')}</button>
     </div></td>
   </tr>`).join('');
 
   qsa('[data-test]').forEach((b) => b.addEventListener('click', async () => {
     b.disabled = true;
-    toast('正在发送测试消息…', 'warn');
+    toast(T('正在发送测试消息…'), 'warn');
     try {
       const r = await api(`/channels/${b.dataset.test}/test`, { method: 'POST' });
-      toast(r.errcode === 0 ? '测试消息已送达' : `测试失败：${r.errmsg}`, r.errcode === 0 ? 'ok' : 'err');
+      toast(r.errcode === 0 ? T('测试消息已送达') : T('测试失败：{msg}', { msg: r.errmsg }), r.errcode === 0 ? 'ok' : 'err');
       await loadAll();
     } catch (e) { toast(e.message, 'err'); } finally { b.disabled = false; }
   }));
@@ -124,17 +126,17 @@ function renderList() {
   }));
 
   qsa('[data-del]').forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm('删除后名称会被释放，投递记录仍可追溯。确认删除？')) return;
+    if (!confirm(T('删除后名称会被释放，投递记录仍可追溯。确认删除？'))) return;
     try {
       await api(`/channels/${b.dataset.del}`, { method: 'DELETE' });
-      toast('通道已删除'); NH.embed.changed(); await loadAll();
+      toast(T('通道已删除')); NH.embed.changed(); await loadAll();
     } catch (e) { toast(e.message, 'err'); }
   }));
 
   qsa('[data-toggle]').forEach((el) => el.addEventListener('change', async () => {
     try {
       await api(`/channels/${el.dataset.toggle}/enabled`, { method: 'POST', body: { enabled: el.checked } });
-      toast('已更新，2s 内生效');
+      toast(T('已更新，2s 内生效'));
     } catch (e) { toast(e.message, 'err'); el.checked = !el.checked; }
   }));
 }
@@ -152,13 +154,13 @@ function syncTargetType(tt) {
   const type = tt === 'group' ? 'group' : 'p2p';
   qsa('#pf-target-type [data-tt]').forEach((b) => b.classList.toggle('on', b.dataset.tt === type));
   const group = type === 'group';
-  qs('#pf-target-label').textContent = group ? '群 chat_id' : '单聊 open_id 或邮箱';
-  qs('#pf-target-id').placeholder = group ? 'oc_xxxxxxxxxxxxxxxx' : 'ou_xxxxxxxxxxxxxxxx 或 you@example.com';
-  qs('#pf-target-hint').textContent = TARGET_HINTS[type];
+  qs('#pf-target-label').textContent = group ? T('群 chat_id') : T('单聊 open_id 或邮箱');
+  qs('#pf-target-id').placeholder = group ? 'oc_xxxxxxxxxxxxxxxx' : T('ou_xxxxxxxxxxxxxxxx 或 you@example.com');
+  qs('#pf-target-hint').textContent = T(TARGET_HINTS[type]);
   qs('#pf-target-id-hint').textContent = group
-    ? '点「选择群」从机器人所在的群里挑一个；还没有群就扫码把它拉进群。'
-    : '点「选择接收人」从应用可发的范围里挑一个；也可以手填同事的 open_id 或邮箱。';
-  qs('#pf-qr').textContent = group ? '选择群' : '选择接收人';
+    ? T('点「选择群」从机器人所在的群里挑一个；还没有群就扫码把它拉进群。')
+    : T('点「选择接收人」从应用可发的范围里挑一个；也可以手填同事的 open_id 或邮箱。');
+  qs('#pf-qr').textContent = group ? T('选择群') : T('选择接收人');
   qs('#pf-qr').style.display = '';
 }
 
@@ -167,7 +169,8 @@ function syncTargetType(tt) {
 function openForm(id, readonly) {
   const c = id ? state.channels.find((x) => x.id === id) : null;
   state.editing = c;
-  qs('#dw-channel-t').textContent = readonly && c ? `通道详情 · ${c.name}` : (c ? `编辑通道 · ${c.name}` : '新增通道');
+  qs('#dw-channel-t').textContent = readonly && c ? T('通道详情 · {name}', { name: c.name })
+    : (c ? T('编辑通道 · {name}', { name: c.name }) : T('新增通道'));
   qs('#pf-name').value = c ? c.name : '';
   qs('#pf-app-id').value = c ? (c.config || {}).app_id || '' : '';
 
@@ -181,18 +184,18 @@ function openForm(id, readonly) {
   const hasSecret = !!(c && c.has_secret && c.has_secret.app_secret);
   const sec = qs('#pf-app-secret');
   sec.value = '';
-  sec.placeholder = hasSecret ? '已配置，留空则不修改' : '开发者后台可查看';
+  sec.placeholder = hasSecret ? T('已配置，留空则不修改') : T('开发者后台可查看');
 
   qs('#pf-rate').value = c ? c.rate_per_min || 100 : 100;
   qs('#pf-timeout').value = c ? Math.round((c.timeout_ms || 0) / 1000) : 0;
   qs('#pf-enabled').checked = c ? c.enabled : true;
-  qs('#pf-verify-state').textContent = '以 cli_ 开头。也可以扫码自动创建，凭证和 open_id 一次填好。';
+  qs('#pf-verify-state').textContent = T('以 cli_ 开头。也可以扫码自动创建，凭证和 open_id 一次填好。');
   NH.groups.mount('#pf-groups', state.groups, c);
 
   if (readonly) {
     const p = qs('#dw-channel .drawer-head p');
     p.dataset.orig = p.dataset.orig || p.textContent;
-    p.textContent = '只读明细。需要修改请在通道列表中点「编辑」。';
+    p.textContent = T('只读明细。需要修改请在通道列表中点「编辑」。');
   } else {
     const p = qs('#dw-channel .drawer-head p');
     if (p.dataset.orig) p.textContent = p.dataset.orig;
@@ -215,17 +218,17 @@ function formConfig() {
 
 function targetHintFor(cfg) {
   return cfg.target_type === 'group'
-    ? '请填写 chat_id，或点「选择群」从机器人所在的群里挑'
-    : '请填写 open_id 或邮箱，或点「扫码创建应用」自动获取';
+    ? T('请填写 chat_id，或点「选择群」从机器人所在的群里挑')
+    : T('请填写 open_id 或邮箱，或点「扫码创建应用」自动获取');
 }
 
 async function saveChannel(testAfter) {
   const name = qs('#pf-name').value.trim();
   const cfg = formConfig();
-  if (!name) return toast('请填写通道名称', 'err');
-  if (!cfg.app_id) return toast('请填写 App ID，或点「扫码创建应用」', 'err');
+  if (!name) return toast(T('请填写通道名称'), 'err');
+  if (!cfg.app_id) return toast(T('请填写 App ID，或点「扫码创建应用」'), 'err');
   if (!cfg.target_id) return toast(targetHintFor(cfg), 'err');
-  if (!channelType()) return toast('插件元数据未就绪，请刷新页面', 'err');
+  if (!channelType()) return toast(T('插件元数据未就绪，请刷新页面'), 'err');
   const body = {
     name,
     type: channelType(),
@@ -242,11 +245,11 @@ async function saveChannel(testAfter) {
     if (id) await api(`/channels/${id}`, { method: 'PUT', body });
     else { const r = await api('/channels', { method: 'POST', body }); id = r.id; }
     NH.drawer.close(); state.editing = null;
-    toast(testAfter ? '已保存，正在发送测试…' : '通道已保存');
+    toast(testAfter ? T('已保存，正在发送测试…') : T('通道已保存'));
     NH.embed.changed(); await loadAll();
     if (testAfter) {
       const r = await api(`/channels/${id}/test`, { method: 'POST' });
-      toast(r.errcode === 0 ? '测试消息已送达' : `测试失败：${r.errmsg}`, r.errcode === 0 ? 'ok' : 'err');
+      toast(r.errcode === 0 ? T('测试消息已送达') : T('测试失败：{msg}', { msg: r.errmsg }), r.errcode === 0 ? 'ok' : 'err');
     }
   } catch (e) { toast(e.message, 'err'); }
   btn.disabled = false;
@@ -255,11 +258,11 @@ async function saveChannel(testAfter) {
 // 保存前试发：不落库，用当前表单里的配置直接投递一条。
 async function sendTest() {
   const cfg = formConfig();
-  if (!cfg.app_id) return toast('请先填写 App ID', 'err');
+  if (!cfg.app_id) return toast(T('请先填写 App ID'), 'err');
   if (!cfg.target_id) return toast(targetHintFor(cfg), 'err');
   const btn = qs('#pf-send-test');
   btn.disabled = true;
-  toast('正在试发…', 'warn');
+  toast(T('正在试发…'), 'warn');
   try {
     const r = await papi('/send-test', {
       method: 'POST',
@@ -269,11 +272,11 @@ async function sendTest() {
         target_type: cfg.target_type,
         target_id: cfg.target_id,
         channel_id: state.editing ? state.editing.id : '',
-        text: `notify-hub 测试消息 · 飞书 Bot · ${new Date().toLocaleString('zh-CN')}`,
+        text: T('notify-hub 测试消息 · 飞书 Bot · {time}', { time: new Date().toLocaleString(NH_LOCALE()) }),
       },
     });
-    if (r.ok) toast('已送达，请到飞书确认');
-    else toast(`试发失败：${r.error}`, 'err');
+    if (r.ok) toast(T('已送达，请到飞书确认'));
+    else toast(T('试发失败：{msg}', { msg: r.error }), 'err');
   } catch (e) { toast(e.message, 'err'); }
   btn.disabled = false;
 }
@@ -283,18 +286,18 @@ async function sendTest() {
 qs('#pf-verify').addEventListener('click', async (e) => {
   const appID = qs('#pf-app-id').value.trim();
   const secret = qs('#pf-app-secret').value.trim();
-  if (!appID) return toast('请先填写 App ID', 'err');
-  if (!secret && !state.editing) return toast('请先填写 App Secret', 'err');
+  if (!appID) return toast(T('请先填写 App ID'), 'err');
+  if (!secret && !state.editing) return toast(T('请先填写 App Secret'), 'err');
   const b = e.currentTarget; b.disabled = true;
   const st = qs('#pf-verify-state');
-  st.textContent = '检测中…';
+  st.textContent = T('检测中…');
   try {
     const r = await papi('/verify', {
       method: 'POST',
       body: { app_id: appID, app_secret: secret, channel_id: state.editing ? state.editing.id : '' },
     });
     // message 里已带机器人名；取不到名字时会附一条 hint，说明是没开机器人能力。
-    st.textContent = (r.message || '凭证有效') + (r.bot_hint && !r.bot_name ? '（' + r.bot_hint + '）' : '');
+    st.textContent = (r.message || T('凭证有效')) + (r.bot_hint && !r.bot_name ? '（' + r.bot_hint + '）' : '');
     toast(st.textContent);
   } catch (err) {
     st.textContent = err.message;
@@ -369,15 +372,15 @@ function showQR(png, url) {
 async function beginRegister() {
   if (aux.busy || aux.id) return;
   aux.mode = 'register';
-  modalReset('扫码创建应用', '用手机飞书扫码并在手机上确认，凭证会自动填好。',
-    '二维码 10 分钟内有效；同一账号重复扫码返回同一个应用。', '正在向飞书申请二维码…');
+  modalReset(T('扫码创建应用'), T('用手机飞书扫码并在手机上确认，凭证会自动填好。'),
+    T('二维码 10 分钟内有效；同一账号重复扫码返回同一个应用。'), T('正在向飞书申请二维码…'));
   NH.overlay.open('fs-qr');
   aux.busy = true;
   try {
     const r = await papi('/register/start', { method: 'POST', body: {} });
     aux.id = r.id;
     showQR(r.qr_png, r.qr_url);
-    const base = '请用手机飞书扫码并在手机上确认';
+    const base = T('请用手机飞书扫码并在手机上确认');
     setStage('waiting', base);
     startTicker(base);
     clearInterval(aux.timer);
@@ -407,7 +410,7 @@ async function pollRegister() {
 
   stopTicker();
   if (r.status === 'found') { onRegisterFound(r); return; }
-  setStage('error', r.message || '未完成');
+  setStage('error', r.message || T('未完成'));
   stopQR(true);
 }
 
@@ -422,7 +425,7 @@ function onRegisterFound(r) {
 
   // 群聊还要再走一步选群：同一弹窗换成列表，用户不用再点一次按钮。
   if (currentTargetType() === 'group') {
-    toast('应用已就绪，接着挑一个群');
+    toast(T('应用已就绪，接着挑一个群'));
     beginPick();
     return;
   }
@@ -433,8 +436,8 @@ function onRegisterFound(r) {
     flash(qs('#pf-target-id'));
   }
   NH.overlay.close('.modal.on');
-  if (openID) toast('应用已就绪，单聊目标已填好，保存即可发');
-  else toast('应用已就绪，但没拿到 open_id，请手填目标', 'warn');
+  if (openID) toast(T('应用已就绪，单聊目标已填好，保存即可发'));
+  else toast(T('应用已就绪，但没拿到 open_id，请手填目标'), 'warn');
 }
 
 /* ---- 选目标：群聊列群，单聊列人 ---- */
@@ -448,8 +451,8 @@ async function beginPick() {
   if (aux.busy) return;
   const appID = qs('#pf-app-id').value.trim();
   const secret = qs('#pf-app-secret').value.trim();
-  if (!appID) return toast('请先填写 App ID，或点「扫码创建应用」', 'err');
-  if (!secret && !state.editing) return toast('请先填写 App Secret', 'err');
+  if (!appID) return toast(T('请先填写 App ID，或点「扫码创建应用」'), 'err');
+  if (!secret && !state.editing) return toast(T('请先填写 App Secret'), 'err');
 
   const group = currentTargetType() === 'group';
   aux.mode = group ? 'group' : 'p2p';
@@ -458,12 +461,12 @@ async function beginPick() {
   aux.empty = false;
   aux.busy = true;
   modalReset(
-    group ? '选择接收群' : '选择接收人',
-    group ? '下面列出机器人当前所在的全部群，点一个作为通知目标。'
-      : '下面列出这个应用能发给的人，点一个作为单聊目标。',
-    group ? '列表为空时会显示二维码：扫码把机器人拉进群，列表会自动刷新。'
-      : '范围由应用的通讯录权限决定，可在开发者后台的「权限管理」里调整。',
-    group ? '正在读取群列表…' : '正在读取可见用户…');
+    group ? T('选择接收群') : T('选择接收人'),
+    group ? T('下面列出机器人当前所在的全部群，点一个作为通知目标。')
+      : T('下面列出这个应用能发给的人，点一个作为单聊目标。'),
+    group ? T('列表为空时会显示二维码：扫码把机器人拉进群，列表会自动刷新。')
+      : T('范围由应用的通讯录权限决定，可在开发者后台的「权限管理」里调整。'),
+    group ? T('正在读取群列表…') : T('正在读取可见用户…'));
   NH.overlay.open('fs-qr');
   try {
     await loadTargets(true);
@@ -497,19 +500,19 @@ async function loadChats(withQR) {
   if (aux.items.length) {
     stopChatPolling();
     stopTicker();
-    setStage('list', `${aux.items.length} 个群 · 点一个作为目标`);
+    setStage('list', T('{n} 个群 · 点一个作为目标', { n: aux.items.length }));
     qs('#fs-qr-tip').textContent = r.bot_name
-      ? `机器人「${r.bot_name}」所在的群。目标不在列表里？去飞书把它拉进群，再点「刷新」。`
-      : '点一个群作为通知目标。目标不在列表里？去飞书把它拉进群，再点「刷新」。';
+      ? T('机器人「{name}」所在的群。目标不在列表里？去飞书把它拉进群，再点「刷新」。', { name: r.bot_name })
+      : T('点一个群作为通知目标。目标不在列表里？去飞书把它拉进群，再点「刷新」。');
     return;
   }
 
   // 空列表：露二维码，边等边自动刷新（只在第一次进入空态时起计时，避免秒数跳回 0）
   if (withQR && r.qr_png) showQR(r.qr_png, r.qr_url);
-  setStage('waiting', '机器人还没有加入任何群');
+  setStage('waiting', T('机器人还没有加入任何群'));
   if (!aux.empty) {
     aux.empty = true;
-    startTicker('扫码打开机器人，把它拉进一个群');
+    startTicker(T('扫码打开机器人，把它拉进一个群'));
     startChatPolling();
   }
 }
@@ -530,20 +533,20 @@ async function loadUsers() {
   aux.items = users.map((u, i) => ({
     id: u.open_id,
     // 缺 contact:user.base:readonly 时飞书不给姓名；只有一个人时大概率就是自己。
-    name: u.name || (users.length === 1 ? '你自己（应用创建者）' : `未授权姓名 #${i + 1}`),
+    name: u.name || (users.length === 1 ? T('你自己（应用创建者）') : T('未授权姓名 #{n}', { n: i + 1 })),
   }));
   renderItems();
 
   if (!aux.items.length) {
-    setStage('error', '应用的可发范围是空的');
-    qs('#fs-qr-tip').textContent = '去飞书开发者后台把「可用范围」设为全员或指定的人；也可以直接手填 open_id / 邮箱。';
+    setStage('error', T('应用的可发范围是空的'));
+    qs('#fs-qr-tip').textContent = T('去飞书开发者后台把「可用范围」设为全员或指定的人；也可以直接手填 open_id / 邮箱。');
     qs('#fs-qr-retry').style.display = '';
     return;
   }
-  setStage('list', `${aux.items.length} 个可选接收人 · 点一个作为目标`);
+  setStage('list', T('{n} 个可选接收人 · 点一个作为目标', { n: aux.items.length }));
   qs('#fs-qr-tip').textContent = r.bot_name
-    ? `机器人「${r.bot_name}」能发给这些人。范围可在开发者后台的「权限管理」里调整。`
-    : '这里列出的是应用通讯录权限范围内的人，范围可在开发者后台调整。';
+    ? T('机器人「{name}」能发给这些人。范围可在开发者后台的「权限管理」里调整。', { name: r.bot_name })
+    : T('这里列出的是应用通讯录权限范围内的人，范围可在开发者后台调整。');
 }
 
 // 自动刷新有上限：2 分钟还没等到就停手，别一直打飞书接口。仅群聊空列表时用。
@@ -554,7 +557,7 @@ function startChatPolling() {
     if (aux.chatTries++ >= 60) {
       stopChatPolling();
       stopTicker();
-      setStage('error', '还没发现机器人加入的群，可点「刷新」重试');
+      setStage('error', T('还没发现机器人加入的群，可点「刷新」重试'));
       qs('#fs-qr-retry').style.display = '';
       return;
     }
@@ -573,16 +576,18 @@ function renderItems() {
   const box = qs('#fs-chats-list');
   const group = aux.mode === 'group';
   if (!aux.items.length) {
-    qs('#fs-chats-count').textContent = group ? '机器人所在的全部群' : '应用可发的接收人';
-    box.innerHTML = `<div class="hint" style="padding:18px 0;text-align:center">${group ? '还没有可选的群' : '没有可选的接收人'}</div>`;
+    qs('#fs-chats-count').textContent = group ? T('机器人所在的全部群') : T('应用可发的接收人');
+    box.innerHTML = `<div class="hint" style="padding:18px 0;text-align:center">${esc(group ? T('还没有可选的群') : T('没有可选的接收人'))}</div>`;
     return;
   }
-  qs('#fs-chats-count').textContent = `共 ${aux.items.length} ${group ? '个群' : '人'}，点一个作为目标`;
+  qs('#fs-chats-count').textContent = group
+    ? T('共 {n} 个群，点一个作为目标', { n: aux.items.length })
+    : T('共 {n} 人，点一个作为目标', { n: aux.items.length });
   const prev = aux.prev; // null 表示首屏，不做「刚加入」标记
   box.innerHTML = aux.items.map((it) => {
     const isNew = prev && !prev.has(it.id);
     return `<button type="button" class="plg-chat" data-target="${esc(it.id)}">
-      <span class="plg-chat-n">${esc(it.name)}${isNew ? '<span class="plg-chat-new">刚加入</span>' : ''}</span>
+      <span class="plg-chat-n">${esc(it.name)}${isNew ? `<span class="plg-chat-new">${esc(T('刚加入'))}</span>` : ''}</span>
       <span class="plg-chat-id">${esc(it.id)}</span>
     </button>`;
   }).join('');
@@ -597,8 +602,8 @@ function pickItem(id) {
   stopAuxTimers();
   NH.overlay.close('.modal.on');
   toast(aux.mode === 'group'
-    ? `已选择${it && it.name ? `「${it.name}」` : ''}，保存即可发`
-    : 'open_id 已填入，保存即可发');
+    ? (it && it.name ? T('已选择「{name}」，保存即可发', { name: it.name }) : T('已选择目标，保存即可发'))
+    : T('open_id 已填入，保存即可发'));
 }
 
 // 停掉所有计时器（建应用的轮询、群列表的自动刷新、秒数计时）。
@@ -626,7 +631,7 @@ function dismissAux() {
 
 /* ---------------- 事件绑定 ---------------- */
 
-qs('#plg-refresh').addEventListener('click', () => { loadAll(); toast('已刷新'); });
+qs('#plg-refresh').addEventListener('click', () => { loadAll(); toast(T('已刷新')); });
 qs('#plg-add').addEventListener('click', () => openForm(null));
 qs('#pf-save').addEventListener('click', () => saveChannel(false));
 qs('#pf-test').addEventListener('click', () => saveChannel(true));

@@ -1,0 +1,70 @@
+/* 邮箱 SMTP 插件页英文词条
+ *
+ * 中文原文即 key，插值用 {name}，缺英文回退中文。
+ * 被多个插件页共用的词条在 /assets/i18n.provider.js，这里只放本插件独有的。
+ * 加载顺序见 index.html：本文件在 plugin.js 之后、app.js 之前。
+ */
+(function () {
+  'use strict';
+
+  window.NH_I18N_ADD({
+    '收件人': 'Recipients',
+    '服务器': 'Server',
+    '还没有邮件通道': 'No mail channels yet',
+    '一个通道 = 一个发件账号 + 一组收件人': 'One channel = one sender account + a set of recipients',
+    '通过任意 SMTP 服务器发信。标题作为 Subject，正文按 content 组装（不含标题行），链接附在末尾。密码 / 授权码用 AES-256-GCM 加密存储，保存后不可回读。': 'Sends through any SMTP server. The title becomes the Subject, the body is assembled from <span class="mono" style="font-size:10.5px">content</span> (without the title line) and the link is appended. The password / app password is stored with AES-256-GCM and cannot be read back.',
+    '进垃圾箱是邮件通道的主要风险：QQ / 163 等邮箱必须使用「授权码」而非登录密码；自建域名建议在 DNS 里配好 SPF、DKIM 与 DMARC。多数服务商有每日发信配额，本地令牌桶默认 10 条/分。': '<b>Landing in spam is the main risk here:</b> QQ / 163 mailboxes require an "app password" instead of the login password; for your own domain, set up SPF, DKIM and DMARC in DNS. Most providers cap daily sends; the local bucket defaults to 10/min.',
+    '保存前会自动校验必填参数；密码留空表示不修改。': 'Required fields are validated before saving; leave the password empty to keep it.',
+    'SMTP 服务器': 'SMTP server',
+    '只填域名或 IP，不要带 smtp:// 或路径。': 'Hostname or IP only — no <span class="mono" style="font-size:10.5px">smtp://</span> and no path.',
+    '端口': 'Port',
+    '加密方式': 'Encryption',
+    'SSL / 隐式 TLS': 'SSL / implicit TLS',
+    '不加密': 'No encryption',
+    'STARTTLS 常用 587，SSL 常用 465，不加密常用 25（当前选择 {mode}）。': 'STARTTLS usually 587, SSL 465, no encryption 25 (currently {mode}).',
+    '用户名': 'Username',
+    '多数邮箱就是完整地址；内网中继无认证时留空。': 'Usually the full address; leave empty for an internal relay without auth.',
+    '密码 / 授权码': 'Password / app password',
+    '显示密码': 'Show password',
+    '隐藏密码': 'Hide password',
+    '检测连接': 'Test connection',
+    '发件人地址': 'From address',
+    '留空则回落到用户名。多数服务商要求它与登录账号一致，否则会被拒。': 'Empty falls back to the username. Most providers require it to match the login account or reject the mail.',
+    '发件人名称': 'From name',
+    '收件箱里显示的名字，可留空。': 'The name shown in the inbox; optional.',
+    '多个用逗号、分号或空格分隔，最多 20 个。': 'Separate with commas, semicolons or spaces; up to 20.',
+    '抄送（可选）': 'CC (optional)',
+    '同样支持多个；抄送人不会出现在 To 里。': 'Multiple allowed too; CC recipients do not appear in To.',
+    '主题前缀（可选）': 'Subject prefix (optional)',
+    '拼在 Subject 最前面，用来区分环境。': 'Prepended to the Subject to tell environments apart.',
+    '正文格式': 'Body format',
+    '纯文本（text/plain）': 'Plain text (text/plain)',
+    'HTML + 纯文本（multipart）': 'HTML + plain text (multipart)',
+    'HTML 会额外生成一份保留换行、链接可点的正文；纯文本更不易进垃圾箱。': 'HTML adds a body that keeps line breaks and makes links clickable; plain text is less likely to be flagged as spam.',
+    '封 / 分': 'mails / min',
+    '跳过 TLS 证书校验': 'Skip TLS certificate check',
+    '仅限自建服务器的自签证书。公网邮箱不要勾选。': 'Only for self-signed certs on your own server. Do not tick this for public mail providers.',
+    '试发一封': 'Send a test mail',
+    '授权码 / 密码': 'app password / password',
+    '平台无明确上限，默认 {n} 封/分，避免被判为垃圾邮件源。': 'No hard platform limit; defaults to {n} mails/min to avoid being flagged as a spam source.',
+    '请填写 SMTP 服务器': 'Enter the SMTP server',
+    '请先填写 SMTP 服务器': 'Fill in the SMTP server first',
+    '请填写收件人': 'Enter the recipients',
+    '请先填写收件人': 'Fill in the recipients first',
+    '请填写密码 / 授权码': 'Enter the password / app password',
+    '请先填写密码 / 授权码': 'Fill in the password / app password first',
+    '测试邮件已投递': 'Test mail delivered',
+    '正在发送测试邮件…': 'Sending a test mail…',
+    '已保存，正在发送测试邮件…': 'Saved, sending a test mail…',
+    '连接中…': 'Connecting…',
+    '已连接 {host} · {ms}ms{auth}': 'Connected to {host} · {ms}ms{auth}',
+    ' · 认证通过': ' · auth OK',
+    'SMTP 连接与认证正常': 'SMTP connection and auth are fine',
+    'notify-hub 测试邮件 · {time}': 'notify-hub test mail · {time}',
+    '这是一封来自 notify-hub 的测试邮件。\n\n收件人：{to}\n时间：{time}': 'This is a test mail from notify-hub.\n\nRecipients: {to}\nTime: {time}',
+    '已投递（Message-ID={id}）': 'Delivered (Message-ID={id})',
+    '分支 main 提交 3f2a1b 构建失败': 'branch main commit 3f2a1b build failed',
+    '新增邮件通道': 'New mail channel',
+    '把 $NH_TOKEN 换成 Token 页的值；title 会成为邮件主题，返回 errcode=0 即已送达。': 'Replace $NH_TOKEN with the value from the Token page; <span class="mono" style="font-size:10.5px">title</span> becomes the mail subject and errcode=0 means delivered.'
+  });
+})();
