@@ -1,0 +1,10 @@
+{
+  "name": "slack",
+  "display_name": "Slack",
+  "short_name": "Slack",
+  "description": "Slack 通知：机器人 Token 发到频道，或用 Incoming Webhook 直接投递",
+  "version": "0.1.0",
+  "category": "im",
+  "channel_type": "slack_bot",
+  "generate": true
+}

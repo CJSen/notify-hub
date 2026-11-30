@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Slack · notify-hub</title>
+<!-- 复用主控制台的设计系统（公共样式），本插件只补充页面骨架样式 -->
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="plg-bar">
+  <div class="plg-bar-in">
+    <a class="plg-back" href="/"><svg class="i"><use href="/assets/icons.svg#i-home"/></svg><span>控制台</span></a>
+    <div class="plg-title">
+      <span class="tbadge">Slack</span>
+      <h1>Slack</h1>
+      <span class="plg-ver" id="plg-ver"></span>
+    </div>
+    <div class="plg-acts">
+      <button class="btn btn-line" id="plg-refresh"><svg><use href="/assets/icons.svg#i-refresh"/></svg>刷新</button>
+      <button class="btn btn-primary" id="plg-add"><svg><use href="/assets/icons.svg#i-plus"/></svg>新增通道</button>
+    </div>
+  </div>
+</header>
+
+<main class="plg-main">
+  <div class="wrap">
+    <p class="plg-sub">Slack 通知通道，支持两种投递方式：<b>机器人 Token</b>（chat.postMessage，可发到任意已邀请的频道）与 <b>Incoming Webhook</b>（地址即凭据，零配置最省事）。Token 与 Webhook 地址都用 AES-256-GCM 加密存储，保存后不可回读。</p>
+    <div class="card">
+      <div class="plg-card-head">
+        <div>
+          <h3>已接入通道</h3>
+          <span class="sub" id="plg-count">—</span>
+        </div>
+        <div class="plg-hint">一个通道 = 一个凭据 + 一个频道</div>
+      </div>
+      <div class="tbl-wrap"><table class="tbl" id="plg-tbl"><thead><tr>
+        <th style="width:28%">通道</th><th style="width:12%">方式</th><th style="width:26%">目标</th>
+        <th style="width:14%">状态</th><th style="width:8%">启用</th>
+        <th class="r" style="width:12%">操作</th></tr></thead>
+        <tbody id="plg-rows"></tbody></table></div>
+      <div class="card-foot">投递状态、失败原因与重试都在控制台的「投递日志」里查看。</div>
+    </div>
+    <div class="notice notice--plain" style="margin-top:14px"><svg><use href="/assets/icons.svg#i-info"/></svg>
+      <div><b>两种方式的区别：</b>机器人 Token 需要在 Slack 应用里加 <span class="mono" style="font-size:11px">chat:write</span> 权限并安装到工作区，且要先把机器人邀请进目标频道（<span class="mono" style="font-size:11px">/invite @机器人</span>）；Incoming Webhook 在「Incoming Webhooks」页开启后直接绑定一个频道，<b>只能发到那个频道</b>，但不需要邀请。</div></div>
+  </div>
+</main>
+
+<!-- 遮罩 -->
+<div class="scrim" id="scrim" data-close></div>
+
+<!-- 抽屉：通道表单 -->
+<div class="drawer drawer--wide" id="dw-channel" role="dialog" aria-modal="true" aria-labelledby="dw-channel-t">
+  <div class="drawer-head">
+    <div style="flex:1">
+      <h2 id="dw-channel-t">新增 Slack 通道</h2>
+      <p>保存前会自动校验必填参数；密钥留空表示不修改。</p>
+    </div>
+    <button class="icon-btn" data-close aria-label="关闭"><svg><use href="/assets/icons.svg#i-x"/></svg></button>
+  </div>
+  <div class="drawer-body">
+    <div class="form-grid">
+      <div class="f">
+        <label for="pf-name">通道名称 <span class="req">*</span></label>
+        <input class="input" id="pf-name" autocomplete="off" maxlength="64" placeholder="slack-ops">
+        <span class="hint">1–64 字符，与分组名共用命名空间，全局唯一。</span>
+      </div>
+
+      <div class="f">
+        <span class="f-label">所属分组 <span class="tag">可选 · 多选</span></span>
+        <div class="chips" id="pf-groups"></div>
+        <span class="hint">选中后调用方把 <span class="mono" style="font-size:10.5px">target</span> 写成组名即可一次送达组内所有通道。</span>
+      </div>
+
+      <div class="f">
+        <label for="pf-mode">投递方式 <span class="req">*</span></label>
+        <select class="input" id="pf-mode">
+          <option value="bot">机器人 Token（chat.postMessage）</option>
+          <option value="webhook">Incoming Webhook（地址即凭据）</option>
+        </select>
+        <span class="hint">切换后会显示对应的凭据字段；两种方式的密钥独立保存。</span>
+      </div>
+
+      <div class="f pf-bot-only">
+        <label for="pf-token">Bot Token <span class="req">*</span></label>
+        <div class="input-group">
+          <input class="input mono" id="pf-token" type="password" autocomplete="new-password" spellcheck="false" style="font-size:12px" placeholder="xoxb-1234567890-...">
+          <button class="addon-btn" id="pf-token-eye" type="button" title="显示 Bot Token" aria-label="显示 Bot Token" aria-pressed="false"><svg><use href="/assets/icons.svg#i-eye"/></svg></button>
+        </div>
+        <div class="inline" style="gap:6px;margin-top:6px">
+          <button class="btn btn-line btn-sm" id="pf-bot-check" type="button">检测</button>
+          <span class="plg-botstate hint" id="pf-bot-state"></span>
+        </div>
+        <span class="hint">在 Slack 应用「OAuth &amp; Permissions」→ Bot Token Scopes 里至少勾 <span class="mono" style="font-size:10.5px">chat:write</span>（发消息）；点「获取」读频道列表还需 <span class="mono" style="font-size:10.5px">channels:read</span> + <span class="mono" style="font-size:10.5px">groups:read</span>，列私聊再加 <span class="mono" style="font-size:10.5px">im:read</span> / <span class="mono" style="font-size:10.5px">mpim:read</span>。<b>改完 scope 必须点「Reinstall to Workspace」，Token 才会带上新权限。</b></span>
+      </div>
+
+      <div class="form-grid c2 pf-bot-only">
+        <div class="f">
+          <label for="pf-channel">频道 / 用户 ID <span class="req">*</span></label>
+          <div class="input-group">
+            <input class="input mono" id="pf-channel" placeholder="C0123ABCD 或 U0123ABCD" autocomplete="off" spellcheck="false" style="font-size:12px">
+            <button class="addon-btn" id="pf-channel-fetch" type="button" title="从机器人可见的频道里选择" aria-label="获取频道" style="width:70px;font-size:11.5px;color:var(--ink-2)">获取</button>
+          </div>
+          <span class="hint">频道：右键频道 →「复制链接」，<span class="mono" style="font-size:10.5px">/archives/C0123ABCD</span> 末段即 ID；也可填 <span class="mono" style="font-size:10.5px">#general</span>。<b>私聊</b>：填对方的<b>用户 ID</b>（<span class="mono" style="font-size:10.5px">U…</span>，点用户头像 →「复制成员 ID」），机器人会先建私聊再发，对方没跟机器人说过话也能收到；需 <span class="mono" style="font-size:10.5px">im:write</span> 权限，并到 Slack 应用 <b>App Home → Show Tabs</b> 打开 Messages Tab。</span>
+        </div>
+        <div class="f">
+          <label for="pf-timeout">单次超时</label>
+          <div class="input-group">
+            <input class="input num" id="pf-timeout" value="0" min="0" max="60">
+            <span class="addon">秒</span>
+          </div>
+          <span class="hint">留空或 0 表示沿用全局设置。</span>
+        </div>
+      </div>
+
+      <div class="f pf-webhook-only">
+        <label for="pf-webhook">Incoming Webhook URL <span class="req">*</span></label>
+        <input class="input mono" id="pf-webhook" type="password" autocomplete="new-password" spellcheck="false" style="font-size:12px" placeholder="https://hooks.slack.com/services/T000/B000/xxxx">
+        <span class="hint">Slack 应用 →「Incoming Webhooks」→ Add New Webhook to Workspace，选好频道后复制地址。地址即凭据，拿到就能往该频道发消息，请勿外泄。</span>
+      </div>
+
+      <div class="form-grid c2">
+        <div class="f">
+          <label for="pf-rate">本地令牌桶速率</label>
+          <div class="input-group">
+            <input class="input num" id="pf-rate" value="50" min="0" step="0.1">
+            <span class="addon">条 / 分</span>
+          </div>
+          <span class="hint" id="pf-rate-hint">Slack 约 1 条/秒/频道，只能调低。</span>
+        </div>
+        <div class="f">
+          <label>&nbsp;</label>
+          <span class="hint" style="display:block;padding-top:10px">单条上限 3900 字符，超出自动截断并在投递日志里标记「已截断」。</span>
+        </div>
+      </div>
+
+      <div class="f" style="padding-top:16px;border-top:1px solid var(--line-2)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <span class="f-label">调用示例</span>
+          <button class="btn btn-quiet btn-sm" id="pf-curl-copy" type="button" data-keep><svg><use href="/assets/icons.svg#i-copy"/></svg>复制 curl</button>
+        </div>
+        <div class="code" id="pf-curl" style="font-size:10.5px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere"></div>
+        <span class="hint">把 <span class="mono" style="font-size:10.5px">$NH_TOKEN</span> 换成 Token 页的值；返回 <span class="mono" style="font-size:10.5px">errcode=0</span> 即送达成功。</span>
+      </div>
+
+      <label class="check" style="margin-top:2px">
+        <input type="checkbox" id="pf-enabled" checked>
+        <span>启用该通道<p class="hint" style="margin-top:1px">关闭后仍保留配置，调用时记 <span class="mono" style="font-size:11px">skipped</span>，不计为失败。</p></span>
+      </label>
+    </div>
+  </div>
+  <div class="drawer-foot">
+    <button class="btn btn-quiet" data-close>取消</button>
+    <div class="spacer"></div>
+    <button class="btn btn-line" id="pf-send-test">试发一条</button>
+    <button class="btn btn-line" id="pf-test">保存并测试</button>
+    <button class="btn btn-primary" id="pf-save">保存通道</button>
+  </div>
+</div>
+
+<!-- 弹窗：选择频道 -->
+<div class="modal" id="md-chats" role="dialog" aria-modal="true" aria-labelledby="md-chats-t">
+  <div class="modal-head">
+    <h2 id="md-chats-t">选择频道</h2>
+    <p>列表里是机器人可见的频道与私聊，<b>已加入的排前面</b>。想给自己或同事发私聊，点列表底部的 <b>找人</b>——选中后填的是对方的用户 ID（需要 <span class="mono" style="font-size:11px">users:read</span>，不加也能直接手填）。机器人不在目标频道时发送会报 <span class="mono" style="font-size:11px">not_in_channel</span>——先在频道里 <span class="mono" style="font-size:11px">/invite @机器人</span>，或改用 Incoming Webhook。</p>
+  </div>
+  <div class="modal-body">
+    <div class="plg-chats" id="plg-chats"><div class="hint">正在读取…</div></div>
+  </div>
+  <div class="modal-foot">
+    <button class="btn btn-quiet" data-close>关闭</button>
+    <div class="spacer"></div>
+    <button class="btn btn-line" id="md-chats-reload">刷新列表</button>
+  </div>
+</div>
+
+<!-- 弹窗：通用确认 -->
+<div class="modal" id="md-confirm" role="dialog" aria-modal="true">
+  <div class="modal-head">
+    <h2 id="md-confirm-t">确认操作</h2>
+    <p id="md-confirm-d"></p>
+  </div>
+  <div class="modal-foot">
+    <button class="btn btn-quiet" data-close>取消</button>
+    <button class="btn btn-danger" id="md-confirm-ok">确认</button>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<!-- 公共工具由主控提供：请求/CSRF/toast/浮层/只读态/嵌入适配 -->
+<script src="/assets/plugin.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
