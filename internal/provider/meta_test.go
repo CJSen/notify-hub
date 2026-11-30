@@ -101,3 +101,39 @@ func keysOf[V any](m map[string]V) []string {
 	}
 	return out
 }
+
+// hasHan 报告 s 是否含中日韩统一表意文字。
+func hasHan(s string) bool {
+	for _, r := range s {
+		if r >= 0x4e00 && r <= 0x9fff {
+			return true
+		}
+	}
+	return false
+}
+
+// TestPluginMetaHasEnglish 保证所有含中文的展示字段都有英文覆盖。
+//
+// 展示字段（display_name / short_name / description）由后端按 ?lang= 下发，
+// 前端不再查词表——所以漏写 i18n.en 不会再有任何兜底，英文界面会直接露出
+// 中文。这条测试就是那个「兜底」：CI 跑 go test 时拦住。
+func TestPluginMetaHasEnglish(t *testing.T) {
+	metas := scanPluginMeta(t)
+	for name, m := range metas {
+		en := m.ToMetadata().Localized("en")
+		cases := []struct{ field, raw, got string }{
+			{"display_name", m.DisplayName, en.DisplayName},
+			{"short_name", m.ShortName, en.ShortName},
+			{"description", m.Description, en.Description},
+		}
+		for _, c := range cases {
+			if hasHan(c.raw) && hasHan(c.got) {
+				t.Errorf("%s/meta.json: %s 含中文但缺 i18n.en 覆盖（英文界面会露出中文）\n  %s", name, c.field, c.raw)
+			}
+		}
+		// 反向检查：英文覆盖块里不该残留中文
+		if hasHan(en.DisplayName) || hasHan(en.Description) {
+			t.Errorf("%s/meta.json: i18n.en 里仍有中文", name)
+		}
+	}
+}

@@ -4,5 +4,12 @@
   "short_name": "钉钉",
   "description": "钉钉企业内部应用机器人：扫码创建应用拿到 Client ID / Secret，自动发现群 ID，默认发单聊（userId），也可发群（openConversationId）",
   "version": "0.3.0",
-  "category": "im"
+  "category": "im",
+  "i18n": {
+    "en": {
+      "display_name": "DingTalk bot",
+      "short_name": "DT",
+      "description": "DingTalk enterprise app bot: scan a QR code to create the app and get Client ID / Secret, auto-discover group IDs, send to a single user (userId) by default or to a group (openConversationId)"
+    }
+  }
 }

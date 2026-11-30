@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"notifyhub/internal/adapter"
 	"notifyhub/internal/secret"
@@ -28,6 +29,36 @@ type Metadata struct {
 	Description string
 	Version     string
 	Category    string // im / mail / webhook ...（当前仅用于展示分组）
+	// I18n 是按语言的展示字段覆盖表，由 meta.json 的 i18n 块透传；
+	// 用 Localized(lang) 取某个语言的成品，而不是自己拼。
+	I18n map[string]LocalizedLabel
+}
+
+// Localized 返回按 lang 覆盖后的 Metadata 副本，未命中或字段缺失都回退默认值。
+//
+// 翻译只在这里发生一次：调用方（admin 的 /providers 接口）拿到的是
+// 已本地化的单值，前端直接展示即可，不必再查一次词表——避免
+// 「后端已翻译 + 前端再 $t 一次」的双重查表。
+//
+// 语言标签按小写匹配（en-US / en-us 等价），与前端 NH_LANG() 的取值约定一致。
+func (m Metadata) Localized(lang string) Metadata {
+	if len(m.I18n) == 0 {
+		return m
+	}
+	ov, ok := m.I18n[strings.ToLower(strings.TrimSpace(lang))]
+	if !ok {
+		return m
+	}
+	if ov.DisplayName != "" {
+		m.DisplayName = ov.DisplayName
+	}
+	if ov.ShortName != "" {
+		m.ShortName = ov.ShortName
+	}
+	if ov.Description != "" {
+		m.Description = ov.Description
+	}
+	return m
 }
 
 // Provider 是所有平台适配模块必须实现的接口。

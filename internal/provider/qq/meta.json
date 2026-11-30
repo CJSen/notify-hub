@@ -6,5 +6,11 @@
   "version": "1.0.0",
   "category": "im",
   "channel_type": "qq_bot",
-  "generate": true
+  "generate": true,
+  "i18n": {
+    "en": {
+      "display_name": "QQ bot",
+      "description": "Proactive notifications via the official QQ bot (group / direct)"
+    }
+  }
 }

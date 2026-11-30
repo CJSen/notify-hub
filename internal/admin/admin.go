@@ -245,9 +245,12 @@ type providerView struct {
 }
 
 func (s *Server) handleProviderList(w http.ResponseWriter, r *http.Request, _ store.Session) {
+	// 展示字段按 ?lang= 选语言，缺省为中文原文。
+	// 翻译只在这里发生一次：前端拿到的就是成品，直接展示，不再查词表。
+	lang := r.URL.Query().Get("lang")
 	out := make([]providerView, 0, s.providers.Len())
 	for _, p := range s.providers.All() {
-		m := p.Metadata()
+		m := p.Metadata().Localized(lang)
 		if m.Name == "" {
 			m.Name = p.Name()
 		}

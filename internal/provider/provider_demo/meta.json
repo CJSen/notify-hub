@@ -5,5 +5,11 @@
   "description": "最小通道模板：把消息 POST 到任意 HTTP 端点。复制本目录改名即可作为新插件起点",
   "version": "0.1.0",
   "category": "demo",
-  "generate": false
+  "generate": false,
+  "i18n": {
+    "en": {
+      "display_name": "Demo channel",
+      "description": "Minimal channel template: POST the message to any HTTP endpoint. Copy this directory and rename it as a starting point for a new plugin"
+    }
+  }
 }

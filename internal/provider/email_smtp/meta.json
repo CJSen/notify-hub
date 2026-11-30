@@ -6,5 +6,11 @@
   "version": "1.0.0",
   "category": "mail",
   "channel_type": "email_smtp",
-  "generate": true
+  "generate": true,
+  "i18n": {
+    "en": {
+      "display_name": "Email SMTP",
+      "description": "Send mail through any SMTP server (STARTTLS / SSL / plain, multiple recipients)"
+    }
+  }
 }

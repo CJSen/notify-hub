@@ -97,6 +97,7 @@ function fmtDur(ms) {
 function fmtNum(n) { return Number(n || 0).toLocaleString(NH_LOCALE()); }
 
 // 渠道类型 → Provider 元数据由后端 /admin/api/providers 提供，前端不维护平台清单。
+// 展示名已由后端按 ?lang= 本地化（翻译在插件 meta.json 的 i18n 块里），这里直接渲染。
 function providerOfType(t) { return (state.providers || []).find((p) => p.channel_type === t); }
 function typeLabel(t) { const p = providerOfType(t); return p ? p.display_name : t; }
 function typeBadge(t, small = false) {
@@ -209,7 +210,7 @@ async function boot() {
     const data = await res.json();
     state.me = data.data;
     try {
-      const l = await api('/providers');
+      const l = await api('/providers?lang=' + encodeURIComponent(NH_LANG()));
       state.providers = l.providers || [];
     } catch (_) { /* 元数据缺失时退化为原始类型名 */ }
     await loadProviderIcons(); // 图标内联完成后再渲染侧栏，避免图标闪烁
@@ -651,7 +652,7 @@ async function viewDashboard(host) {
           <td class="muted num">${relTime(c.last_ok_at)}</td>
           <td>${c.last_error ? `<span class="trunc" title="${esc(c.last_error)}">${esc(c.last_error)}</span>` : '<span class="dim">—</span>'}</td>
           <td class="r"><label class="sw"><input type="checkbox" ${c.enabled ? 'checked' : ''} data-toggle="${c.id}"><span class="sw-track"></span></label></td>
-        </tr>`).join('') : $t('<tr><td colspan="6"><div class="hint" style="padding:16px 0">还没有通道，先去 <a href="#/channels">通道管理</a> 创建一个 QQ 机器人。</div></td></tr>')}</tbody>
+        </tr>`).join('') : $t('<tr><td colspan="6"><div class="hint" style="padding:16px 0">还没有通道，先去 <a href="#/channels">通道管理</a> 创建一个。</div></td></tr>')}</tbody>
       </table></div></div>
 
       <div class="grid g3" style="margin-top:14px">
@@ -695,7 +696,7 @@ async function runProbe() {
 /* ---------------- 通道 ---------------- */
 
 async function viewChannels(host) {
-  const pl = await api('/providers').catch(() => ({ providers: [] }));
+  const pl = await api('/providers?lang=' + encodeURIComponent(NH_LANG())).catch(() => ({ providers: [] }));
   const [ch, gr] = await Promise.all([api('/channels'), api('/groups')]);
   state.channels = ch.channels; state.groups = gr.groups; state.providers = pl.providers || [];
   const all = ch.channels;

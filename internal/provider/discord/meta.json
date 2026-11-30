@@ -6,5 +6,11 @@
   "version": "0.1.0",
   "category": "im",
   "channel_type": "discord_bot",
-  "generate": true
+  "generate": true,
+  "i18n": {
+    "en": {
+      "display_name": "Discord bot",
+      "description": "Deliver notifications to Discord channels or DMs with a bot token"
+    }
+  }
 }

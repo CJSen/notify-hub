@@ -6,5 +6,10 @@
   "version": "0.1.0",
   "category": "im",
   "channel_type": "slack_bot",
-  "generate": true
+  "generate": true,
+  "i18n": {
+    "en": {
+      "description": "Slack notifications: post to channels with a bot token, or deliver via an Incoming Webhook"
+    }
+  }
 }

@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -40,6 +41,42 @@ type Meta struct {
 	// 省略视为 true；显式 false 等于「编译期停用」：不注册、管理页不挂载、
 	// 主控 UI 不出现，但代码与通道数据都保留，改回 true 重新生成即可恢复。
 	Generate *bool `json:"generate,omitempty"`
+	// I18n 是按语言的展示字段覆盖表，键为语言标签（en、zh-CN…）。
+	//
+	// 上面的 DisplayName / ShortName / Description 是默认值（通常中文），
+	// 这里只写差异：某个字段没写就回退默认值。key 是**字段名**而不是译文，
+	// 所以改动中文默认值不会让英文失配——这是相对「前端用中文原文当 key」
+	// 的关键改进。
+	//
+	// 解析时会对每个语言块做严格校验：拼错字段名（如 "displayName"）
+	// 会在启动时报错，而不是静默失效、英文界面露出中文。
+	I18n map[string]LocalizedLabel `json:"i18n,omitempty"`
+}
+
+// LocalizedLabel 是 meta.json 中 i18n.<lang> 的覆盖块。
+type LocalizedLabel struct {
+	DisplayName string `json:"display_name,omitempty"`
+	ShortName   string `json:"short_name,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// langTag 是 i18n 键的格式约束。放宽到 BCP 47 的常见子集即可——
+// 目的是拦住 "english"、"en_US" 这类拼错，而不是做完整校验。
+var langTag = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
+
+// keys 返回覆盖块里非空的字段名，供校验与调试使用。
+func (l LocalizedLabel) keys() []string {
+	var out []string
+	if l.DisplayName != "" {
+		out = append(out, "display_name")
+	}
+	if l.ShortName != "" {
+		out = append(out, "short_name")
+	}
+	if l.Description != "" {
+		out = append(out, "description")
+	}
+	return out
 }
 
 // GenerateEnabled 报告插件是否应被收录；字段缺省时为 true。
@@ -55,6 +92,7 @@ func (m Meta) ToMetadata() Metadata {
 		Description: m.Description,
 		Version:     m.Version,
 		Category:    m.Category,
+		I18n:        m.I18n,
 	}
 }
 
@@ -91,7 +129,40 @@ func ParseMeta(raw []byte) (Meta, error) {
 	if !ValidPluginName(m.ChannelType) {
 		return Meta{}, fmt.Errorf("channel_type %q 不合法（需匹配 ^[a-z][a-z0-9_-]{0,31}$）", m.ChannelType)
 	}
+	if err := validateI18n(raw); err != nil {
+		return Meta{}, err
+	}
 	return m, nil
+}
+
+// validateI18n 严格校验 i18n 块：语言标签格式、字段名拼写、块是否为空。
+//
+// 为什么要重新解一遍：json.Unmarshal 遇到未知字段是静默忽略的，
+// 把 display_name 误写成 displayName 会「解析成功但翻译不生效」——
+// 英文界面又露出中文，而且没有任何信号。这里用 DisallowUnknownFields
+// 把它变成启动期报错（MustParseMeta 会 panic），问题在开发时就暴露。
+func validateI18n(raw []byte) error {
+	var probe struct {
+		I18n map[string]json.RawMessage `json:"i18n"`
+	}
+	if err := json.Unmarshal(raw, &probe); err != nil {
+		return fmt.Errorf("i18n 块不是合法 JSON: %w", err)
+	}
+	for lang, blob := range probe.I18n {
+		if !langTag.MatchString(lang) {
+			return fmt.Errorf("i18n 键 %q 不是合法语言标签（应写成 en、zh-CN 这类形式）", lang)
+		}
+		dec := json.NewDecoder(bytes.NewReader(blob))
+		dec.DisallowUnknownFields()
+		var ov LocalizedLabel
+		if err := dec.Decode(&ov); err != nil {
+			return fmt.Errorf("i18n.%s 字段不合法（只支持 display_name / short_name / description）: %w", lang, err)
+		}
+		if len(ov.keys()) == 0 {
+			return fmt.Errorf("i18n.%s 是空块（三个展示字段至少要覆盖一个，否则整块可删）", lang)
+		}
+	}
+	return nil
 }
 
 // MustParseMeta 供插件在 New 中使用。
