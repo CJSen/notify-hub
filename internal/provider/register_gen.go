@@ -7,10 +7,12 @@ package provider
 import (
 	"notifyhub/internal/provider/contract"
 	"notifyhub/internal/provider/dingtalk"
+	"notifyhub/internal/provider/discord"
 	"notifyhub/internal/provider/email_smtp"
 	"notifyhub/internal/provider/feishu_bot"
 	"notifyhub/internal/provider/qq"
 	"notifyhub/internal/provider/registry"
+	"notifyhub/internal/provider/slack"
 	"notifyhub/internal/provider/telegram"
 )
 
@@ -18,9 +20,11 @@ import (
 func RegisterAll(reg *registry.Registry, env *contract.Env) error {
 	all := []contract.Provider{
 		dingtalk.New(env),
+		discord.New(env),
 		email_smtp.New(env),
 		feishu_bot.New(env),
 		qq.New(env),
+		slack.New(env),
 		telegram.New(env),
 	}
 	for _, p := range all {
