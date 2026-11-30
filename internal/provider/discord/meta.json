@@ -1,0 +1,10 @@
+{
+  "name": "discord",
+  "display_name": "Discord 机器人",
+  "short_name": "DC",
+  "description": "Discord 机器人（Bot Token）向服务器频道或私聊投递通知",
+  "version": "0.1.0",
+  "category": "im",
+  "channel_type": "discord_bot",
+  "generate": true
+}

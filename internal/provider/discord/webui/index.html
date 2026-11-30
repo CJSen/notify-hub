@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Discord · notify-hub</title>
+<!-- 复用主控制台的设计系统（公共样式），本插件只补充页面骨架样式 -->
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="plg-bar">
+  <div class="plg-bar-in">
+    <a class="plg-back" href="/"><svg class="i"><use href="/assets/icons.svg#i-home"/></svg><span>控制台</span></a>
+    <div class="plg-title">
+      <span class="tbadge">DC</span>
+      <h1>Discord</h1>
+      <span class="plg-ver" id="plg-ver"></span>
+    </div>
+    <div class="plg-acts">
+      <button class="btn btn-line" id="plg-refresh"><svg><use href="/assets/icons.svg#i-refresh"/></svg>刷新</button>
+      <button class="btn btn-primary" id="plg-add"><svg><use href="/assets/icons.svg#i-plus"/></svg>新增通道</button>
+    </div>
+  </div>
+</header>
+
+<main class="plg-main">
+  <div class="wrap">
+    <p class="plg-sub">Discord 机器人（Bot Token）通道。Token 用 AES-256-GCM 加密存储，保存后不可回读；保存前可用「检测」验证凭据、用「获取」从机器人可见的频道里直接挑目标。</p>
+    <div class="card">
+      <div class="plg-card-head">
+        <div>
+          <h3>已接入通道</h3>
+          <span class="sub" id="plg-count">—</span>
+        </div>
+        <div class="plg-hint">一个通道 = 一个机器人 + 一个频道</div>
+      </div>
+      <div class="tbl-wrap"><table class="tbl" id="plg-tbl"><thead><tr>
+        <th style="width:30%">通道</th><th style="width:24%">channel_id</th><th style="width:12%">@提及</th>
+        <th style="width:14%">状态</th><th style="width:8%">启用</th>
+        <th class="r" style="width:12%">操作</th></tr></thead>
+        <tbody id="plg-rows"></tbody></table></div>
+      <div class="card-foot">投递状态、失败原因与重试都在控制台的「投递日志」里查看。</div>
+    </div>
+    <div class="notice notice--plain" style="margin-top:14px"><svg><use href="/assets/icons.svg#i-info"/></svg>
+      <div><b>准备步骤：</b>在 Discord 开发者后台创建 Application → Bot → Reset Token 得到 Bot Token；在 OAuth2 → URL Generator 勾选 <span class="mono" style="font-size:11px">bot</span> 与 <span class="mono" style="font-size:11px">Send Messages</span> 权限，用生成的链接把机器人邀请进服务器。私聊需要对方先给机器人发过消息。</div></div>
+  </div>
+</main>
+
+<!-- 遮罩 -->
+<div class="scrim" id="scrim" data-close></div>
+
+<!-- 抽屉：通道表单 -->
+<div class="drawer drawer--wide" id="dw-channel" role="dialog" aria-modal="true" aria-labelledby="dw-channel-t">
+  <div class="drawer-head">
+    <div style="flex:1">
+      <h2 id="dw-channel-t">新增 Discord 通道</h2>
+      <p>保存前会自动校验必填参数；Bot Token 留空表示不修改。</p>
+    </div>
+    <button class="icon-btn" data-close aria-label="关闭"><svg><use href="/assets/icons.svg#i-x"/></svg></button>
+  </div>
+  <div class="drawer-body">
+    <div class="form-grid">
+      <div class="f">
+        <label for="pf-name">通道名称 <span class="req">*</span></label>
+        <input class="input" id="pf-name" autocomplete="off" maxlength="64" placeholder="dc-alerts">
+        <span class="hint">1–64 字符，与分组名共用命名空间，全局唯一。</span>
+      </div>
+
+      <div class="f">
+        <span class="f-label">所属分组 <span class="tag">可选 · 多选</span></span>
+        <div class="chips" id="pf-groups"></div>
+        <span class="hint">选中后调用方把 <span class="mono" style="font-size:10.5px">target</span> 写成组名即可一次送达组内所有通道。</span>
+      </div>
+
+      <div class="f">
+        <label for="pf-token">Bot Token <span class="req">*</span></label>
+        <div class="input-group">
+          <input class="input mono" id="pf-token" type="password" autocomplete="new-password" spellcheck="false" style="font-size:12px" placeholder="MTIzNDU2Nzg5.GAbCdE.xxxx">
+          <button class="addon-btn" id="pf-token-eye" type="button" title="显示 Bot Token" aria-label="显示 Bot Token" aria-pressed="false"><svg><use href="/assets/icons.svg#i-eye"/></svg></button>
+        </div>
+        <div class="inline" style="gap:6px;margin-top:6px">
+          <button class="btn btn-line btn-sm" id="pf-bot-check" type="button">检测</button>
+          <span class="plg-botstate hint" id="pf-bot-state"></span>
+        </div>
+        <span class="hint">开发者后台 → 你的应用 → Bot → Reset Token；加密存储，保存后不可回读。</span>
+      </div>
+
+      <div class="form-grid c2">
+        <div class="f">
+          <label for="pf-chat-id">channel_id <span class="req">*</span></label>
+          <div class="input-group">
+            <input class="input mono" id="pf-chat-id" placeholder="1234567890123456789" autocomplete="off" spellcheck="false" style="font-size:12px">
+            <button class="addon-btn" id="pf-chat-fetch" type="button" title="从机器人可见的频道里选择" aria-label="获取 channel_id" style="width:70px;font-size:11.5px;color:var(--ink-2)">获取</button>
+          </div>
+          <span class="hint">Discord 里右键频道 →「复制频道 ID」（需在 设置 → 高级 里开启开发者模式）；私聊填 DM 频道 ID。</span>
+        </div>
+        <div class="f">
+          <label for="pf-timeout">单次超时</label>
+          <div class="input-group">
+            <input class="input num" id="pf-timeout" value="0" min="0" max="60">
+            <span class="addon">秒</span>
+          </div>
+          <span class="hint">留空或 0 表示沿用全局设置。</span>
+        </div>
+      </div>
+
+      <div class="form-grid c2">
+        <div class="f">
+          <label for="pf-rate">本地令牌桶速率</label>
+          <div class="input-group">
+            <input class="input num" id="pf-rate" value="45" min="0" step="0.1">
+            <span class="addon">条 / 分</span>
+          </div>
+          <span class="hint" id="pf-rate-hint">Discord 约 5 条/5 秒/频道，只能调低。</span>
+        </div>
+        <div class="f">
+          <label>&nbsp;</label>
+          <label class="check" style="margin-top:6px">
+            <input type="checkbox" id="pf-mentions">
+            <span>保留 @提及<p class="hint" style="margin-top:1px">关闭时正文里的 @everyone / @here 不会触发提醒（默认）。</p></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="f" style="padding-top:16px;border-top:1px solid var(--line-2)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <span class="f-label">调用示例</span>
+          <button class="btn btn-quiet btn-sm" id="pf-curl-copy" type="button" data-keep><svg><use href="/assets/icons.svg#i-copy"/></svg>复制 curl</button>
+        </div>
+        <div class="code" id="pf-curl" style="font-size:10.5px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere"></div>
+        <span class="hint">把 <span class="mono" style="font-size:10.5px">$NH_TOKEN</span> 换成 Token 页的值；返回 <span class="mono" style="font-size:10.5px">errcode=0</span> 即送达成功。</span>
+      </div>
+
+      <label class="check" style="margin-top:2px">
+        <input type="checkbox" id="pf-enabled" checked>
+        <span>启用该通道<p class="hint" style="margin-top:1px">关闭后仍保留配置，调用时记 <span class="mono" style="font-size:11px">skipped</span>，不计为失败。</p></span>
+      </label>
+    </div>
+  </div>
+  <div class="drawer-foot">
+    <button class="btn btn-quiet" data-close>取消</button>
+    <div class="spacer"></div>
+    <button class="btn btn-line" id="pf-send-test">试发一条</button>
+    <button class="btn btn-line" id="pf-test">保存并测试</button>
+    <button class="btn btn-primary" id="pf-save">保存通道</button>
+  </div>
+</div>
+
+<!-- 弹窗：选择频道 -->
+<div class="modal" id="md-chats" role="dialog" aria-modal="true" aria-labelledby="md-chats-t">
+  <div class="modal-head">
+    <h2 id="md-chats-t">选择频道</h2>
+    <p>列出机器人所在服务器的文字频道与已建立的私聊。<b>读不到某个服务器</b>通常是机器人缺「管理频道 / 查看频道」权限，可先手填频道 ID。没有想要的？先在 Discord 里把机器人拉进服务器或给机器人发条私信，再点刷新。</p>
+  </div>
+  <div class="modal-body">
+    <div class="plg-chats" id="plg-chats"><div class="hint">正在读取…</div></div>
+  </div>
+  <div class="modal-foot">
+    <button class="btn btn-quiet" data-close>关闭</button>
+    <div class="spacer"></div>
+    <button class="btn btn-line" id="md-chats-reload">刷新列表</button>
+  </div>
+</div>
+
+<!-- 弹窗：通用确认 -->
+<div class="modal" id="md-confirm" role="dialog" aria-modal="true">
+  <div class="modal-head">
+    <h2 id="md-confirm-t">确认操作</h2>
+    <p id="md-confirm-d"></p>
+  </div>
+  <div class="modal-foot">
+    <button class="btn btn-quiet" data-close>取消</button>
+    <button class="btn btn-danger" id="md-confirm-ok">确认</button>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<!-- 公共工具由主控提供：请求/CSRF/toast/浮层/只读态/嵌入适配 -->
+<script src="/assets/plugin.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
