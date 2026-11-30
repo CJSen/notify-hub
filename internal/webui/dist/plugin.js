@@ -188,18 +188,42 @@
       document.body.style.overflow = any ? 'hidden' : '';
     },
     // 绑定遮罩、[data-close]、Esc；需要「关闭前先收尾」的插件传 onClose。
+    //
+    // 关键：关闭按钮只关它所在的那一层。抽屉上叠着弹窗时（例如「选择频道」），
+    // 点弹窗的关闭只该收起弹窗，底下的抽屉必须留着——否则用户刚填的表单全没了。
     wire(opts) {
-      const run = () => {
+      const finish = () => {
         if (opts && typeof opts.onClose === 'function') opts.onClose();
-        overlay.close();
+      };
+      // 关最上面一层：有弹窗先关弹窗，没有才关抽屉。
+      const closeTop = () => {
+        if (document.querySelector('.modal.on')) {
+          overlay.close('.modal.on');
+          return;
+        }
+        finish();
+        overlay.close('.drawer.on');
       };
       NH.qsa('[data-close]').forEach((b) => {
         if (b.id === 'scrim') return; // 遮罩单独绑，避免一次点击跑两遍 onClose
-        b.addEventListener('click', run);
+        b.addEventListener('click', () => {
+          const box = b.closest('.modal, .drawer');
+          if (box && box.classList.contains('drawer')) {
+            finish();
+            overlay.close('.drawer.on');
+            return;
+          }
+          if (box) {
+            // 弹窗只收自己；抽屉的收尾回调不该因为关了个弹窗而触发。
+            overlay.close('.modal.on');
+            return;
+          }
+          closeTop();
+        });
       });
       const scrim = document.getElementById('scrim');
-      if (scrim) scrim.addEventListener('click', run);
-      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') run(); });
+      if (scrim) scrim.addEventListener('click', closeTop);
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTop(); });
     },
   };
   NH.overlay = overlay;
