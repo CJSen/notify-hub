@@ -8,6 +8,6 @@ data/
 .DS_Store
 .notify-hub
 .workbuddy
-docs
-scripts
-nh-test
+/docs
+/scripts
+/nh-test
