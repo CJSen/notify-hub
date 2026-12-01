@@ -1,0 +1,90 @@
+name: Release
+
+# 打 v* 标签即自动构建 6 个平台产物并发布 Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "发布标签（留空则用 VERSION 文件推导，例：v1.2.2）"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码（全量历史 + 标签）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 安装 Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: 校验标签与 VERSION 一致
+        run: |
+          set -euo pipefail
+          raw_version="$(tr -d '[:space:]' < VERSION)"   # 例：v1.2.2，build.sh 直接用它命名产物
+          tag="${{ inputs.release_tag }}"
+          [ -n "$tag" ] || tag="$raw_version"
+          if [ "${tag#v}" != "${raw_version#v}" ]; then
+            echo "::error::标签 ${tag} 与 VERSION（${raw_version}）不一致：请先修改 VERSION 再打标签"
+            exit 1
+          fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "REL_VERSION=$raw_version" >> "$GITHUB_ENV"
+
+      - name: 交叉编译并打包（win/mac/linux × amd64/arm64）
+        run: |
+          set -euo pipefail
+          ./build.sh -j "$(nproc)"
+          echo "==> 产物："
+          ls -lh dist
+          echo "==> 校验和："
+          cat dist/SHA256SUMS
+
+      - name: 生成 Release 说明
+        run: |
+          set -euo pipefail
+          chmod +x .github/scripts/release-notes.sh
+          ./.github/scripts/release-notes.sh "$TAG" "" .release-notes.md
+
+      - name: 创建或更新 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          # 裸二进制 + 压缩包 + 校验和一起上传，保证 SHA256SUMS 可完整校验
+          assets=(dist/notify-hub-"${REL_VERSION}"-* dist/SHA256SUMS)
+          if [ ${#assets[@]} -eq 0 ]; then
+            echo "::error::dist/ 下没有可上传的产物"
+            exit 1
+          fi
+          extra=()
+          case "$TAG" in *-*) extra+=(--prerelease) ;; esac
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "==> Release $TAG 已存在，覆盖产物与说明"
+            gh release upload "$TAG" "${assets[@]}" --clobber
+            gh release edit "$TAG" --title "notify-hub $TAG" --notes-file .release-notes.md ${extra[@]+"${extra[@]}"}
+          else
+            echo "==> 创建 Release $TAG"
+            gh release create "$TAG" "${assets[@]}" \
+              --title "notify-hub $TAG" \
+              --target "$GITHUB_SHA" \
+              --notes-file .release-notes.md \
+              ${extra[@]+"${extra[@]}"}
+          fi
