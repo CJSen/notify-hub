@@ -65,7 +65,12 @@ func Handler() http.Handler {
 
 // DocsHandler 返回 /docs/* 的静态文档处理器。
 // 缺页直接 404（不回落控制台首页，避免把 SPA 当成文档吐出去）。
-func DocsHandler() http.Handler {
+//
+// 平台文档随插件走（<插件>/webui/docs.html），但对外 URL 保持
+// /docs/platforms/<name>.html 不变，站点导航、正文互链和前端文档浮层都不用改。
+// webui 包不依赖 provider 包，所以由挂载方注入 resolve 来取插件资源：
+// resolve 返回 (内容, true) 即命中，否则按缺页处理。
+func DocsHandler(resolve func(name string) ([]byte, bool)) http.Handler {
 	sub := FS()
 	etags := buildETags(sub)
 
@@ -82,9 +87,25 @@ func DocsHandler() http.Handler {
 			http.Redirect(w, r, DocsPrefix+"index.html", http.StatusFound)
 			return
 		}
-		if strings.Contains(name, "..") || !serveFile(w, r, sub, "docs/"+name, etags) {
+		if strings.Contains(name, "..") {
 			http.NotFound(w, r)
+			return
 		}
+		// 内嵌站点资源（index.html / docs.css / docs.js / i18n.js）优先。
+		if serveFile(w, r, sub, "docs/"+name, etags) {
+			return
+		}
+		// 平台文档已不在 dist 里，命名形如 platforms/<插件名>.html 时问插件要。
+		if plugin, ok := strings.CutPrefix(name, "platforms/"); ok {
+			if plugin, ok := strings.CutSuffix(plugin, ".html"); ok && plugin != "" &&
+				!strings.ContainsAny(plugin, `/\`) && resolve != nil {
+				if data, ok := resolve(plugin); ok {
+					serveHTML(w, r, "docs.html", data)
+					return
+				}
+			}
+		}
+		http.NotFound(w, r)
 	})
 }
 
@@ -145,8 +166,14 @@ func buildETags(sub fs.FS) map[string]string {
 }
 
 func serveIndex(w http.ResponseWriter, r *http.Request, body []byte) {
+	serveHTML(w, r, "index.html", body)
+}
+
+// serveHTML 直出内存里的 HTML。控制台入口与插件文档都没有稳定的 ModTime，
+// 一律 no-store：升级后立即生效，不给浏览器留旧页。
+func serveHTML(w http.ResponseWriter, r *http.Request, name string, body []byte) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(body))
+	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(body))
 }

@@ -29,7 +29,7 @@
       <li>在控制台 <strong>通道</strong> 页点「新增通道」，选一个平台，按该平台文档创建凭据并填入表单。</li>
       <li>用页面里的「试发一条」确认投递成功；再把通道加进分组，调用方只用传组名。</li>
     </ol>
-    <div class="doc-note info">API 请求与响应字段（<code>target</code> / <code>title</code> / <code>content</code> / <code>link</code> / <code>wait</code>）、错误码与健康状态口径，见控制台侧栏的「接入指南」页面。</div>
+    <div class="doc-note info">API 请求与响应字段（<code>target</code> / <code>title</code> / <code>content</code> / <code>link</code> / <code>wait</code>）、错误码与健康状态口径，见控制台侧栏的「Token 与调用」页面。</div>
 
     <h2>先理解三个概念</h2>
     <table>
@@ -43,16 +43,7 @@
 
     <h2>渠道平台</h2>
     <p>每个渠道页右上角「新增通道」按钮打开的表单里，也带对应文档入口。</p>
-    <div class="doc-grid">
-      <a class="doc-card" href="/docs/platforms/qq.html"><b>QQ 机器人</b><span>扫码创建机器人，按 openid 发群聊 / 单聊。</span></a>
-      <a class="doc-card" href="/docs/platforms/telegram.html"><b>Telegram</b><span>Bot Token + chat_id，支持话题与频道。</span></a>
-      <a class="doc-card" href="/docs/platforms/dingtalk.html"><b>钉钉</b><span>企业内部应用机器人：userId 单聊 / openConversationId 群聊。</span></a>
-      <a class="doc-card" href="/docs/platforms/feishu_bot.html"><b>飞书 Bot</b><span>企业自建应用：扫码建应用，open_id / 邮箱 / 群 chat_id。</span></a>
-      <a class="doc-card" href="/docs/platforms/discord.html"><b>Discord</b><span>Bot Token 发频道或 DM，默认屏蔽 @everyone。</span></a>
-      <a class="doc-card" href="/docs/platforms/slack.html"><b>Slack</b><span>机器人 Token 或 Incoming Webhook，两种投递方式。</span></a>
-      <a class="doc-card" href="/docs/platforms/email_smtp.html"><b>邮箱 SMTP</b><span>任意 SMTP 服务器，STARTTLS / SSL / 明文。</span></a>
-      <a class="doc-card" href="/docs/platforms/provider_demo.html"><b>示例渠道</b><span>把消息 POST 到任意 HTTP 端点，插件开发模板。</span></a>
-    </div>
+    <div class="doc-grid" data-doc-platforms></div>
 
     <h2>统一投递行为</h2>
     <table>
@@ -79,7 +70,7 @@
         <li>Open <strong>Channels</strong> → <strong>New channel</strong>, pick a platform, create its credentials as described in that platform's docs, and fill in the form.</li>
         <li>Use <strong>Send test</strong> to confirm delivery; then add the channel to a group so callers only pass the group name.</li>
       </ol>
-      <div class="doc-note info">API request / response fields (<code>target</code> / <code>title</code> / <code>content</code> / <code>link</code> / <code>wait</code>), error codes and health definitions live in <strong>Integration guide</strong> in the sidebar.</div>
+      <div class="doc-note info">API request / response fields (<code>target</code> / <code>title</code> / <code>content</code> / <code>link</code> / <code>wait</code>), error codes and health definitions live in <strong>Token &amp; calls</strong> in the console sidebar.</div>
 
       <h2>Three concepts to know first</h2>
       <table>
@@ -93,16 +84,7 @@
 
       <h2>Platforms</h2>
       <p>Every platform page also links its doc from the channel form opened by <strong>New channel</strong>.</p>
-      <div class="doc-grid">
-        <a class="doc-card" href="/docs/platforms/qq.html"><b>QQ Bot</b><span>Create a bot by QR code; deliver to groups or DMs by openid.</span></a>
-        <a class="doc-card" href="/docs/platforms/telegram.html"><b>Telegram</b><span>Bot Token + chat_id, with topics and channels.</span></a>
-        <a class="doc-card" href="/docs/platforms/dingtalk.html"><b>DingTalk</b><span>Internal app bot: userId for DM, openConversationId for groups.</span></a>
-        <a class="doc-card" href="/docs/platforms/feishu_bot.html"><b>Feishu Bot</b><span>Self-built app: QR setup, open_id / email / group chat_id.</span></a>
-        <a class="doc-card" href="/docs/platforms/discord.html"><b>Discord</b><span>Bot Token to a channel or DM; @everyone blocked by default.</span></a>
-        <a class="doc-card" href="/docs/platforms/slack.html"><b>Slack</b><span>Bot token or Incoming Webhook — two delivery paths.</span></a>
-        <a class="doc-card" href="/docs/platforms/email_smtp.html"><b>Email (SMTP)</b><span>Any SMTP server, with STARTTLS / SSL / plain.</span></a>
-        <a class="doc-card" href="/docs/platforms/provider_demo.html"><b>Example channel</b><span>POST messages to any HTTP endpoint; a plugin template.</span></a>
-      </div>
+      <div class="doc-grid" data-doc-platforms></div>
 
       <h2>Shared delivery behaviour</h2>
       <table>

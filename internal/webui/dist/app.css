@@ -250,6 +250,9 @@ svg{display:block}
 .btn-quiet:hover{background:rgba(26,21,19,.05);color:var(--ink)}
 .btn-danger{background:var(--surface);border-color:var(--err-line);color:var(--err-ink)}
 .btn-danger:hover{background:var(--err-tint);border-color:var(--err-line-strong)}
+/* 抽屉头「查看文档」：tint 底比线框醒目，又不去抢抽屉主按钮（保存）的实心权重 */
+.btn-doc{background:var(--accent-tint);border-color:var(--accent-line);color:var(--accent-ink);font-weight:650;box-shadow:0 1px 2px rgba(var(--accent-rgb),.16)}
+.btn-doc:hover{background:var(--accent-line);border-color:var(--accent);color:var(--accent-ink)}
 .btn-sm{height:27px;padding:0 9px;font-size:12px;border-radius:7px}
 .icon-btn{
   width:28px;height:28px;display:inline-grid;place-items:center;border-radius:7px;color:var(--ink-3);
@@ -892,6 +895,33 @@ tr:hover .row-act .icon-btn,tr:focus-within .row-act .icon-btn{color:var(--ink-2
 .prov-card-b{display:flex;flex-direction:column;gap:1px;min-width:0}
 .prov-card-b b{font-size:12.5px;font-weight:600;letter-spacing:-.01em}
 .prov-card-b span{font-size:11.5px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- 平台文档（内联渲染，排版复用 /docs/docs.css） ---------- */
+.doc-embed-bar{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.doc-embed-bar .sp{flex:1}
+.i.flip{transform:rotate(180deg)}
+.doc-embed{overflow-wrap:anywhere} /* 长 URL / 长 app_id 不撑破正文卡片 */
+
+/* ---------- 平台文档浮层（插件页内查看，背后 iframe 与未提交表单不动） ---------- */
+.doc-ov{position:fixed;inset:0;z-index:150;display:flex;align-items:center;justify-content:center;padding:20px}
+.doc-ov[hidden]{display:none}
+.doc-ov-back{position:absolute;inset:0;background:rgba(26,21,19,.44);backdrop-filter:blur(2px)}
+.doc-ov-panel{
+  position:relative;display:flex;flex-direction:column;overflow:hidden;
+  width:min(1080px,100%);height:min(860px,100%);
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);
+  box-shadow:0 24px 60px rgba(26,21,19,.24);animation:viewIn .2s var(--ease) both;
+}
+.doc-ov-head{display:flex;align-items:center;gap:10px;padding:12px 14px 12px 18px;border-bottom:1px solid var(--line)}
+.doc-ov-head .sp{flex:1}
+.doc-ov-head .btn[hidden]{display:none} /* .btn 的 inline-flex 会盖掉 UA 的 [hidden] */
+.doc-ov-title{font-size:13.5px;font-weight:650;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc-ov-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--surface-2)}
+.doc-ov-body .doc-main{border:none;border-radius:0;box-shadow:none;min-height:100%}
+@media (max-width:860px){
+  .doc-ov{padding:0}
+  .doc-ov-panel{width:100%;height:100%;border:none;border-radius:0}
+}
 
 /* ---------- 插件管理页（iframe 承载，外壳由主控提供） ---------- */
 body.view-full{overflow:hidden}

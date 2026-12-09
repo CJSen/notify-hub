@@ -334,7 +334,15 @@ func runServe(args []string) {
 	// 静态页面不能靠前端跳登录挡人，统一走服务端会话校验。
 	mux.Handle(admin.ProviderUIPrefix, adminSrv.PageGuard(adminSrv.ProviderUIHandler()))
 	// 内嵌文档站同样是纯静态页面，未登录直接重定向回控制台登录页。
-	mux.Handle(webui.DocsPrefix, adminSrv.PageGuard(webui.DocsHandler()))
+	// 平台文档随插件走（<插件>/webui/docs.html），这里注入 resolver 取内容；
+	// 对外 URL 仍是 /docs/platforms/<name>.html，站点导航与站内互链无需感知。
+	mux.Handle(webui.DocsPrefix, adminSrv.PageGuard(webui.DocsHandler(func(name string) ([]byte, bool) {
+		p, ok := a.reg.Get(name)
+		if !ok {
+			return nil, false
+		}
+		return contract.PluginDocs(p)
+	})))
 	// 对外 JSON API 独占 /api/ 命名空间（含其自身的 JSON 404）。
 	mux.Handle("/api/", apiSrv.Handler())
 	mux.Handle("/healthz", apiSrv.Handler())

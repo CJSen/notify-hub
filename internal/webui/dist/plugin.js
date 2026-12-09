@@ -326,5 +326,21 @@
     mountLang();
   }
 
+  /* ---------------- 内嵌时的「查看文档」 ---------------- */
+  // 插件的文档链接指向主控的 #/platforms/<name>。在 iframe 里直接跳会整页换掉，
+  // 抽屉里没提交的表单全丢；改为请主控开浮层。独立打开时保留链接原行为（target="_top"）。
+  if (window.self !== window.top) {
+    document.addEventListener('click', (e) => {
+      const a = e.target && e.target.closest && e.target.closest('a[href^="/#/platforms"]');
+      if (!a) return;
+      const m = (a.getAttribute('href') || '').match(/^\/#\/platforms\/([a-z0-9_-]+)$/i);
+      if (!m) return;
+      try {
+        window.parent.postMessage({ type: 'nh:open-doc', name: m[1] }, location.origin);
+        e.preventDefault(); // 只有宿主收到了才拦默认跳转
+      } catch (_) { /* 退化成 _top 整页跳转 */ }
+    }, true);
+  }
+
   window.NH = NH;
 })();

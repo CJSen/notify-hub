@@ -334,11 +334,14 @@ const NAV = [
     { k: 'logs', t: $t('投递日志'), i: 'i-list' },
   ] },
   { group: $t('配置'), items: [
-    { k: 'token', t: $t('调用 Token'), i: 'i-key' },
+    { k: 'token', t: $t('Token 与调用'), i: 'i-key' },
     { k: 'settings', t: $t('系统设置'), i: 'i-sliders' },
     { k: 'audit', t: $t('审计日志'), i: 'i-history' },
   ] },
-  { group: $t('参考'), items: [{ k: 'docs', t: $t('接入指南'), i: 'i-book' }] },
+  // 文档组只剩平台接入：接入 = 平台怎么接进来（调用侧的契约已并入「Token 与调用」）。
+  { group: $t('文档'), items: [
+    { k: 'platforms', t: $t('平台接入'), i: 'i-plug' },
+  ] },
 ];
 
 function navGroups() {
@@ -369,7 +372,6 @@ function renderShell() {
       <nav class="nav">${navHTML}</nav>
       <div class="sb-foot">
         <div class="sb-links">
-          <a href="/docs/index.html" target="_blank" rel="noopener">${icon('i-book')}${$t('文档')}</a>
           <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">${icon('i-github')}GitHub</a>
         </div>
         <div class="sb-health"><span class="dot dot--ok dot--pulse" id="health-dot"></span><span id="health-text">${$t('服务正常')}</span></div>
@@ -466,19 +468,41 @@ async function refreshShellMeta() {
 
 const VIEWS = {
   dashboard: viewDashboard, channels: viewChannels, groups: viewGroups, fallback: viewFallback,
-  logs: viewLogs, token: viewToken, settings: viewSettings, audit: viewAudit, docs: viewDocs,
+  logs: viewLogs, token: viewToken, settings: viewSettings, audit: viewAudit,
+  platforms: viewPlatforms,
 };
 
 async function navigate(hash) {
   const raw = (hash || '#/dashboard').replace(/^#\//, '');
   const [keyPart, query = ''] = raw.split('?');
-  const key = keyPart || 'dashboard';
+  const key = (keyPart === 'docs' ? 'token' : keyPart) || 'dashboard';
+  // 旧地址 #/docs 的内容已并入「Token 与调用」，这里按 token 渲染，避免老书签落到空白页。
 
   // 插件管理页：外壳（侧栏/页头/认证）由主控提供，内容整页放进 iframe，
   // 这样插件的脚本与样式天然隔离，新增 Provider 也不需要改主控。
   if (key.startsWith('p/')) {
     $$('[data-nav]').forEach((b) => b.classList.toggle('on', b.dataset.nav === key));
     renderProviderView(key.slice(2), query);
+    return;
+  }
+
+  // 平台文档：#/platforms/<name> —— 取静态页正文就地注入主控，不跳页、不用 iframe。
+  if (key.startsWith('platforms/')) {
+    const name = key.slice('platforms/'.length).replace(/\/+$/, '');
+    if (!name) { location.hash = '#/platforms'; return; } // 末尾斜杠视为列表页
+    $$('[data-nav]').forEach((b) => b.classList.toggle('on', b.dataset.nav === 'platforms'));
+    const host = $('#view');
+    if (!host) return;
+    document.body.classList.remove('view-full');
+    host.innerHTML = `<section class="view on"><div class="content"><div class="wrap" style="padding-top:40px">
+      <div class="hint">${$t('加载中…')}</div></div></div></section>`;
+    try {
+      await renderPlatformDoc(host, name);
+    } catch (e) {
+      console.error($t('[notify-hub] 页面渲染失败:'), key, e);
+      host.innerHTML = `<section class="view on"><div class="content"><div class="wrap" style="padding-top:40px">
+        <div class="notice notice--err">${icon('i-alert')}<div>${esc(e.message)}</div></div></div></div></section>`;
+    }
     return;
   }
 
@@ -523,9 +547,12 @@ function renderProviderView(name, query) {
 window.addEventListener('hashchange', () => navigate(location.hash));
 
 // 插件页（iframe）完成增删改后通知外壳刷新计数；约定消息类型 nh:meta-changed。
+// nh:open-doc：插件页点「查看文档」时请求主控用浮层打开，避免整页跳转丢掉未提交的表单。
 window.addEventListener('message', (e) => {
   if (e.origin !== location.origin) return;
-  if (e.data && e.data.type === 'nh:meta-changed') refreshShellMeta();
+  if (!e.data) return;
+  if (e.data.type === 'nh:meta-changed') refreshShellMeta();
+  else if (e.data.type === 'nh:open-doc' && e.data.name) openDocOverlay(String(e.data.name));
 });
 document.addEventListener('DOMContentLoaded', boot);
 
@@ -699,7 +726,7 @@ async function viewDashboard(host) {
           <span class="tbadge">v1</span>
           <div><b style="font-size:12.5px;font-weight:600">notify-hub ${esc(state.me.version)}</b>
           <div style="font-size:11px;color:var(--ink-3)">${$t('单实例')} · ${esc(state.me.timezone)}</div></div>
-          <a href="#/docs" class="st st--plain" style="margin-left:auto;font-size:11.5px">${$t('接入 →')}</a></div>
+          <a href="#/token" class="st st--plain" style="margin-left:auto;font-size:11.5px">${$t('Token →')}</a></div>
       </div>
     </div></div></section>`;
 
@@ -1408,10 +1435,11 @@ async function retryLog(id, scope) {
 
 async function viewToken(host) {
   const t = await api('/token');
+  const origin = location.origin;
   let plain = '';
   host.innerHTML = `<section class="view on">
-    ${pageHead({ eyebrow: $t('配置 / Token'), title: $t('调用 Token'), sub: $t('全局唯一，用于所有 API 调用。校验用 SHA-256 摘要，明文以主密钥加密存储，可随时点眼睛查看。'),
-      actions: `<a class="btn btn-line" href="#/docs">${icon('i-book')}${$t('接入指南')}</a>` })}
+    ${pageHead({ eyebrow: $t('配置 / Token'), title: $t('Token 与调用'), sub: $t('一份 Token 管住谁能调用，一个端点吸收所有平台差异。下面的字段、响应与错误码就是完整契约。'),
+      actions: `<a class="btn btn-line" href="#/platforms">${icon('i-plug')}${$t('平台接入')}</a>` })}
     <div class="content"><div class="wrap">
       <div class="card"><div class="card-head"><h3>${$t('当前 Token')}</h3>
         <div class="r">${t.set ? $t('<span class="st st--ok"><i></i>已设置</span>') : $t('<span class="st st--err"><i></i>未生成</span>')}</div></div>
@@ -1440,27 +1468,86 @@ async function viewToken(host) {
               <div class="hint" style="margin-top:1px">${$t('首次使用至今')}</div></div>
           </div></div></div>
 
-      <div class="split" style="margin-top:14px">
-        <div class="card"><div class="card-head"><h3>${$t('最近 10 次调用来源')}</h3><span class="sub">${$t('用于判断是否被滥用')}</span></div>
-          <div class="tbl-wrap"><table class="tbl"><thead><tr><th>${$t('时间')}</th><th>${$t('来源 IP')}</th><th>X-Source</th><th class="r">${$t('结果')}</th></tr></thead>
-            <tbody>${(t.recent || []).length ? t.recent.map((r) => `<tr><td class="num muted">${fmtTime(r.created_at)}</td>
-              <td class="mono" style="font-size:11.5px">${esc(r.ip || '—')}</td>
-              <td>${r.source ? `<span class="tag tag--mono">${esc(r.source)}</span>` : '<span class="dim">—</span>'}</td>
-              <td class="r">${msgStatus(r.status)}</td></tr>`).join('') : $t('<tr><td colspan="4"><div class="hint" style="padding:14px 0">暂无调用记录</div></td></tr>')}</tbody></table></div></div>
+      <div class="card" style="margin-top:14px"><div class="card-head"><h3>${$t('最近 10 次调用来源')}</h3><span class="sub">${$t('用于判断是否被滥用')}</span></div>
+        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>${$t('时间')}</th><th>${$t('来源 IP')}</th><th>X-Source</th><th class="r">${$t('结果')}</th></tr></thead>
+          <tbody>${(t.recent || []).length ? t.recent.map((r) => `<tr><td class="num muted">${fmtTime(r.created_at)}</td>
+            <td class="mono" style="font-size:11.5px">${esc(r.ip || '—')}</td>
+            <td>${r.source ? `<span class="tag tag--mono">${esc(r.source)}</span>` : '<span class="dim">—</span>'}</td>
+            <td class="r">${msgStatus(r.status)}</td></tr>`).join('') : $t('<tr><td colspan="4"><div class="hint" style="padding:14px 0">暂无调用记录</div></td></tr>')}</tbody></table></div></div>
 
+      <div class="split" style="margin-top:14px;grid-template-columns:minmax(0,1fr) 260px">
         <div class="stack">
-          <div class="card"><div class="card-head"><h3>${$t('接入示例')}</h3><div class="r"><button class="btn btn-quiet btn-sm" data-copy-el="tk-curl">${$t('复制')}</button></div></div>
-            <div class="card-body" style="padding:12px"><div class="code" style="font-size:10.5px;line-height:1.65" id="tk-curl"><span class="c">${$t('# 一行接入')}</span>
-curl -X POST ${esc(location.origin)}/api/v1/notify \\
-  -H <span class="s">"Authorization: Bearer nh_…"</span> \\
+          <div class="card"><div class="card-head"><h3>${$t('调用示例')}</h3><span class="sub">POST /api/v1/notify</span>
+            <div class="r"><button class="btn btn-quiet btn-sm" data-copy-el="tk-curl">${$t('复制')}</button></div></div>
+            <div class="card-body"><div class="code" id="tk-curl"><span class="k">curl</span> -X POST ${esc(origin)}/api/v1/notify \\
+  -H <span class="s">"Authorization: Bearer $NH_TOKEN"</span> \\
   -H <span class="s">"Content-Type: application/json"</span> \\
-  -d <span class="s">'{"target":"ops","content":"hello"}'</span></div>
-            <a class="btn btn-quiet btn-sm" style="width:100%;justify-content:center;margin-top:8px" href="#/docs">${$t('查看完整接入指南')}${icon('i-chev')}</a></div></div>
+  -H <span class="s">"X-Source: ci"</span> \\
+  -d <span class="s">'{\n    "target": "ops",\n    "title": "${$t('构建失败')}",\n    "content": "${$t('仓库: demo-api')}\\n${$t('分支: main')}\\n${$t('耗时: 2m14s')}",\n    "link": "https://ci.example.com/build/1287",\n    "wait": "high"\n  }'</span></div>
+              <p class="hint" style="margin-top:10px">${$t('先点上方「复制 export」把 <span class="mono" style="font-size:11px">NH_TOKEN</span> 写进当前 shell，示例可直接跑。target 不用说明是通道还是分组，系统按命名空间自动识别；写组名则向组内所有启用通道并发投递。')}</p></div></div>
+
+          <div class="card"><div class="card-head"><h3>${$t('请求字段')}</h3></div>
+            <div class="tbl-wrap"><table class="tbl"><thead><tr><th style="width:18%">${$t('字段')}</th><th style="width:14%">${$t('类型')}</th><th style="width:10%">${$t('必填')}</th><th>${$t('说明')}</th></tr></thead>
+              <tbody>
+                <tr><td class="mono" style="font-size:11.5px">target</td><td class="muted">string</td><td><span class="st st--warn"><i></i>${$t('是')}</span></td><td class="hint" style="font-size:11.5px">${$t('1–64 字符。分组名或通道名，全局唯一，不区分大小写。')}</td></tr>
+                <tr><td class="mono" style="font-size:11.5px">content</td><td class="muted">string</td><td><span class="st st--warn"><i></i>${$t('是')}</span></td><td class="hint" style="font-size:11.5px">${$t('1–4000 字符，纯文本，不做标记解析。仅空格视为缺失。')}</td></tr>
+                <tr><td class="mono" style="font-size:11.5px">title</td><td class="muted">string</td><td><span class="dim">${$t('否')}</span></td><td class="hint" style="font-size:11.5px">${$t('≤ 120 字符。群聊拼在正文首行。')}</td></tr>
+                <tr><td class="mono" style="font-size:11.5px">link</td><td class="muted">string</td><td><span class="dim">${$t('否')}</span></td><td class="hint" style="font-size:11.5px">${$t('≤ 2048 字符，必须 http(s)，追加在正文末尾。')}</td></tr>
+                <tr><td class="mono" style="font-size:11.5px">wait</td><td class="muted">enum</td><td><span class="dim">${$t('否')}</span></td><td class="hint" style="font-size:11.5px"><span class="mono" style="font-size:10.5px">low / normal / high</span>${$t('，默认 normal。令牌桶打满时的等待档位。')}</td></tr>
+                <tr><td class="mono" style="font-size:11.5px">content_type</td><td class="muted">string</td><td><span class="dim">${$t('否')}</span></td><td class="hint" style="font-size:11.5px">${$t('仅接受 <span class="mono" style="font-size:10.5px">text</span>，传其他值返回 400。')}</td></tr>
+              </tbody></table></div>
+            <div class="card-foot">${$t('未知字段一律忽略，不会报错；<span class="mono" style="font-size:11px">target_type</span> 与 <span class="mono" style="font-size:11px">wait_ms</span> 会被静默忽略。')}</div></div>
+
+          <div class="card"><div class="card-head"><h3>${$t('响应与元信息')}</h3><span class="sub">${$t('body 极简，元信息走响应头')}</span></div>
+            <div class="card-body"><div class="grid g2" style="gap:12px">
+              <div><div class="hint" style="margin-bottom:5px">${$t('成功 · 200')}</div><div class="code" style="font-size:10.5px">{<span class="k">"errcode"</span>: 0, <span class="k">"errmsg"</span>: <span class="s">"ok"</span>}</div></div>
+              <div><div class="hint" style="margin-bottom:5px">${$t('部分失败 · 207')}</div><div class="code" style="font-size:10.5px">{<span class="k">"errcode"</span>: 2001,
+ <span class="k">"errmsg"</span>: <span class="s">"partial failed: qq-main"</span>}</div></div></div>
+              <div class="hr"></div>
+              <div class="grid g2" style="gap:10px">
+                <div class="inline" style="gap:8px;align-items:flex-start"><span class="tag tag--mono">X-Request-Id</span><span class="hint">${$t('每个响应的可读 ID，用于在日志页检索全链路。')}</span></div>
+                <div class="inline" style="gap:8px;align-items:flex-start"><span class="tag tag--mono">X-Fallback-Used</span><span class="hint">${$t('仅触发兜底时出现，值为兜底通道名。')}</span></div>
+                <div class="inline" style="gap:8px;align-items:flex-start"><span class="tag tag--mono">Retry-After</span><span class="hint">${$t('仅 429，正整数秒。')}</span></div>
+                <div class="inline" style="gap:8px;align-items:flex-start"><span class="tag tag--mono">X-Source</span><span class="hint">${$t('请求头，可选，≤32 字符，仅用于日志归因。')}</span></div></div></div></div>
+
+          <div class="card"><div class="card-head"><h3>${$t('错误码')}</h3><span class="sub">${$t('判断 errcode == 0 即可')}</span></div>
+            <div class="tbl-wrap"><table class="tbl"><thead><tr><th style="width:12%">errcode</th><th style="width:10%">HTTP</th><th style="width:30%">errmsg</th><th>${$t('含义')}</th></tr></thead>
+              <tbody>
+                ${[
+                  ['0', '200', 'ok', $t('全部成功（含兜底成功）')],
+                  ['2001', '207', 'partial failed: a, b', $t('部分通道失败，errmsg 列出失败通道')],
+                  ['1004', '400', 'content too long (max 4000)', $t('正文超长，截断后重试')],
+                  ['1008', '400', 'invalid wait', $t('档位不在 low / normal / high 内')],
+                  ['3002', '401', 'invalid token', $t('Token 不匹配，检查是否已重置')],
+                  ['4001', '404', 'target not found', $t('用 /api/v1/targets 核对名称')],
+                  ['5002', '429', 'duplicate suppressed (4/60s)', $t('窗口内同内容超上限，读 Retry-After')],
+                  ['6002', '500', 'all channels failed', $t('含兜底在内全部失败，查日志')],
+                ].map(([c, h, m, d]) => `<tr><td class="mono">${c}</td>
+                  <td><span class="st st--${h === '200' ? 'ok' : h === '207' || h === '429' ? 'warn' : h === '401' ? 'err' : h === '404' ? 'idle' : 'err'}"><i></i>${h}</span></td>
+                  <td class="mono" style="font-size:11px">${esc(m)}</td><td class="hint" style="font-size:11.5px">${d}</td></tr>`).join('')}
+              </tbody></table></div></div>
+
+          <div class="card"><div class="card-head"><h3>${$t('发送前自检')}</h3><span class="sub">GET /api/v1/targets</span></div>
+            <div class="card-body"><p class="hint" style="margin-bottom:10px;font-size:12px">${$t('避免因拼错名字吃 404。返回扁平列表，用 <span class="mono" style="font-size:11px">kind</span> 区分通道与分组，不含任何密钥。')}</p>
+              <div class="code" style="font-size:10.5px">{ <span class="k">"targets"</span>: [
+  { <span class="k">"name"</span>: <span class="s">"ops"</span>, <span class="k">"kind"</span>: <span class="s">"group"</span>, <span class="k">"total_channels"</span>: 2, <span class="k">"enabled_channels"</span>: 2 },
+  { <span class="k">"name"</span>: <span class="s">"qq-main"</span>, <span class="k">"kind"</span>: <span class="s">"channel"</span>, <span class="k">"type"</span>: <span class="s">"qq_bot"</span>, <span class="k">"status"</span>: <span class="s">"ok"</span> }
+] }</div></div></div>
+        </div>
+
+        <div class="stack" style="position:sticky;top:100px">
           <div class="card"><div class="card-head"><h3>${$t('安全建议')}</h3></div>
             <div class="card-body" style="font-size:11.5px;color:var(--ink-3);line-height:1.8">
               <div class="inline" style="align-items:flex-start;gap:8px;margin-bottom:8px"><span class="dot dot--ok" style="margin-top:6px"></span><span>${$t('Token 泄露影响全通道，怀疑泄露请立即重置。')}</span></div>
               <div class="inline" style="align-items:flex-start;gap:8px;margin-bottom:8px"><span class="dot dot--ok" style="margin-top:6px"></span><span>${$t('反向代理叠加 IP 白名单或 Basic Auth 双保险。')}</span></div>
               <div class="inline" style="align-items:flex-start;gap:8px"><span class="dot dot--ok" style="margin-top:6px"></span><span>${$t('来源 IP 出现陌生地址时，先查审计日志再决定。')}</span></div></div></div>
+          <div class="card"><div class="card-head"><h3>${$t('调用约定')}</h3></div>
+            <div class="card-body tight"><p class="hint" style="font-size:11.5px;line-height:1.7">${$t('调用方 HTTP 超时应设为 <b style="color:var(--ink)">≥ 40 秒</b>：单通道预算 15s，重试与兜底后最坏约 30s。')}</p>
+              <div class="hr" style="margin:10px 0"></div>
+              <p class="hint" style="font-size:11.5px;line-height:1.7">${$t('超时后重试会产生重复消息——平台不支持幂等。网关以「重复内容抑制」封顶。')}</p></div></div>
+          <div class="card"><div class="card-head"><h3>${$t('平台凭据')}</h3></div>
+            <div class="card-body tight"><p class="hint" style="font-size:11.5px;line-height:1.7">${$t('Token 只有一份；各平台自己的 app_id / bot_token 在「通道」页配置。')}</p>
+              <a class="btn btn-quiet btn-sm" style="width:100%;justify-content:center;margin-top:10px" href="#/platforms">${$t('平台接入步骤')}${icon('i-chev')}</a></div></div>
         </div>
       </div>
     </div></div></section>`;
@@ -1677,84 +1764,176 @@ async function viewAudit(host) {
   $('#a-range').addEventListener('change', apply);
 }
 
-/* ---------------- 接入指南 ---------------- */
+/* ---------------- 平台接入 ---------------- */
 
-async function viewDocs(host) {
-  const origin = location.origin;
+// 平台清单来自已注册插件，新增插件自动出现在这里；每个平台的详细步骤在文档站。
+// 只列带文档的插件：文档随插件走（webui/docs.html），缺了就点不出内容。
+function viewPlatforms(host) {
+  const provs = (state.providers || []).filter((p) => p.admin_ui && p.docs);
+  const grid = provs.map((p) => `<button class="prov-card" data-doc="${esc(p.name)}">
+      ${providerBadge(p)}
+      <span class="prov-card-b"><b>${esc(p.display_name)}</b><span>${esc(p.description || '')}</span></span>
+      ${icon('i-chev')}
+    </button>`).join('') || `<div class="hint">${$t('还没有注册带管理页面的平台。')}</div>`;
+
   host.innerHTML = `<section class="view on">
-    ${pageHead({ eyebrow: $t('参考 / 接入'), title: $t('接入指南'), sub: $t('一个端点、一份 Token、一行 JSON。所有平台差异由网关吸收。'),
-      actions: `<a class="btn btn-line" href="#/token">${icon('i-key')}${$t('获取 Token')}</a>` })}
+    ${pageHead({ eyebrow: $t('文档 / 平台'), title: $t('平台接入'), sub: $t('各平台的凭据创建、字段说明与排错。调用方式与网关契约见「Token 与调用」，与平台无关。') })}
     <div class="content"><div class="wrap">
-      <div class="split" style="grid-template-columns:minmax(0,1fr) 240px">
-        <div class="stack">
-          <div class="card"><div class="card-head"><h3>${$t('快速开始')}</h3><span class="sub">POST /api/v1/notify</span></div>
-            <div class="card-body"><div class="code"><span class="k">curl</span> -X POST ${esc(origin)}/api/v1/notify \\
-  -H <span class="s">"Authorization: Bearer nh_1a1c…"</span> \\
-  -H <span class="s">"Content-Type: application/json"</span> \\
-  -H <span class="s">"X-Source: ci"</span> \\
-  -d <span class="s">'{\n    "target": "ops",\n    "title": "${$t('构建失败')}",\n    "content": "${$t('仓库: demo-api')}\\n${$t('分支: main')}\\n${$t('耗时: 2m14s')}",\n    "link": "https://ci.example.com/build/1287",\n    "wait": "high"\n  }'</span></div>
-              <p class="hint" style="margin-top:10px">${$t('<b style="color:var(--ink-2)">target 不用说明是通道还是分组</b>，系统按命名空间自动识别。写组名则向组内所有启用通道并发投递。')}</p></div></div>
-
-          <div class="card"><div class="card-head"><h3>${$t('请求字段')}</h3></div>
-            <div class="tbl-wrap"><table class="tbl"><thead><tr><th style="width:18%">${$t('字段')}</th><th style="width:14%">${$t('类型')}</th><th style="width:10%">${$t('必填')}</th><th>${$t('说明')}</th></tr></thead>
-              <tbody>
-                <tr><td class="mono" style="font-size:11.5px">target</td><td class="muted">string</td><td><span class="st st--warn"><i></i>${$t('是')}</span></td><td class="hint" style="font-size:11.5px">${$t('1–64 字符。分组名或通道名，全局唯一，不区分大小写。')}</td></tr>
-                <tr><td class="mono" style="font-size:11.5px">content</td><td class="muted">string</td><td><span class="st st--warn"><i></i>${$t('是')}</span></td><td class="hint" style="font-size:11.5px">${$t('1–4000 字符，纯文本，不做标记解析。仅空格视为缺失。')}</td></tr>
-                <tr><td class="mono" style="font-size:11.5px">title</td><td class="muted">string</td><td><span class="dim">${$t('否')}</span></td><td class="hint" style="font-size:11.5px">${$t('≤ 120 字符。群聊拼在正文首行。')}</td></tr>
-                <tr><td class="mono" style="font-size:11.5px">link</td><td class="muted">string</td><td><span class="dim">${$t('否')}</span></td><td class="hint" style="font-size:11.5px">${$t('≤ 2048 字符，必须 http(s)，追加在正文末尾。')}</td></tr>
-                <tr><td class="mono" style="font-size:11.5px">wait</td><td class="muted">enum</td><td><span class="dim">${$t('否')}</span></td><td class="hint" style="font-size:11.5px"><span class="mono" style="font-size:10.5px">low / normal / high</span>${$t('，默认 normal。令牌桶打满时的等待档位。')}</td></tr>
-                <tr><td class="mono" style="font-size:11.5px">content_type</td><td class="muted">string</td><td><span class="dim">${$t('否')}</span></td><td class="hint" style="font-size:11.5px">${$t('本期仅接受 <span class="mono" style="font-size:10.5px">text</span>，传其他值返回 400。')}</td></tr>
-              </tbody></table></div>
-            <div class="card-foot">${$t('未知字段一律忽略，不会报错；<span class="mono" style="font-size:11px">target_type</span> 与 <span class="mono" style="font-size:11px">wait_ms</span> 会被静默忽略。')}</div></div>
-
-          <div class="card"><div class="card-head"><h3>${$t('响应与元信息')}</h3><span class="sub">${$t('body 极简，元信息走响应头')}</span></div>
-            <div class="card-body"><div class="grid g2" style="gap:12px">
-              <div><div class="hint" style="margin-bottom:5px">${$t('成功 · 200')}</div><div class="code" style="font-size:10.5px">{<span class="k">"errcode"</span>: 0, <span class="k">"errmsg"</span>: <span class="s">"ok"</span>}</div></div>
-              <div><div class="hint" style="margin-bottom:5px">${$t('部分失败 · 207')}</div><div class="code" style="font-size:10.5px">{<span class="k">"errcode"</span>: 2001,
- <span class="k">"errmsg"</span>: <span class="s">"partial failed: qq-main"</span>}</div></div></div>
-              <div class="hr"></div>
-              <div class="grid g2" style="gap:10px">
-                <div class="inline" style="gap:8px;align-items:flex-start"><span class="tag tag--mono">X-Request-Id</span><span class="hint">${$t('每个响应的可读 ID，用于在日志页检索全链路。')}</span></div>
-                <div class="inline" style="gap:8px;align-items:flex-start"><span class="tag tag--mono">X-Fallback-Used</span><span class="hint">${$t('仅触发兜底时出现，值为兜底通道名。')}</span></div>
-                <div class="inline" style="gap:8px;align-items:flex-start"><span class="tag tag--mono">Retry-After</span><span class="hint">${$t('仅 429，正整数秒。')}</span></div>
-                <div class="inline" style="gap:8px;align-items:flex-start"><span class="tag tag--mono">X-Source</span><span class="hint">${$t('请求头，可选，≤32 字符，仅用于日志归因。')}</span></div></div></div></div>
-
-          <div class="card"><div class="card-head"><h3>${$t('错误码')}</h3><span class="sub">${$t('判断 errcode == 0 即可')}</span></div>
-            <div class="tbl-wrap"><table class="tbl"><thead><tr><th style="width:12%">errcode</th><th style="width:10%">HTTP</th><th style="width:30%">errmsg</th><th>${$t('含义')}</th></tr></thead>
-              <tbody>
-                ${[
-                  ['0', '200', 'ok', $t('全部成功（含兜底成功）')],
-                  ['2001', '207', 'partial failed: a, b', $t('部分通道失败，errmsg 列出失败通道')],
-                  ['1004', '400', 'content too long (max 4000)', $t('正文超长，截断后重试')],
-                  ['1008', '400', 'invalid wait', $t('档位不在 low / normal / high 内')],
-                  ['3002', '401', 'invalid token', $t('Token 不匹配，检查是否已重置')],
-                  ['4001', '404', 'target not found', $t('用 /api/v1/targets 核对名称')],
-                  ['5002', '429', 'duplicate suppressed (4/60s)', $t('窗口内同内容超上限，读 Retry-After')],
-                  ['6002', '500', 'all channels failed', $t('含兜底在内全部失败，查日志')],
-                ].map(([c, h, m, d]) => `<tr><td class="mono">${c}</td>
-                  <td><span class="st st--${h === '200' ? 'ok' : h === '207' || h === '429' ? 'warn' : h === '401' ? 'err' : h === '404' ? 'idle' : 'err'}"><i></i>${h}</span></td>
-                  <td class="mono" style="font-size:11px">${esc(m)}</td><td class="hint" style="font-size:11.5px">${d}</td></tr>`).join('')}
-              </tbody></table></div></div>
-
-          <div class="card"><div class="card-head"><h3>${$t('发送前自检')}</h3><span class="sub">GET /api/v1/targets</span></div>
-            <div class="card-body"><p class="hint" style="margin-bottom:10px;font-size:12px">${$t('避免因拼错名字吃 404。返回扁平列表，用 <span class="mono" style="font-size:11px">kind</span> 区分通道与分组，不含任何密钥。')}</p>
-              <div class="code" style="font-size:10.5px">{ <span class="k">"targets"</span>: [
-  { <span class="k">"name"</span>: <span class="s">"ops"</span>, <span class="k">"kind"</span>: <span class="s">"group"</span>, <span class="k">"total_channels"</span>: 2, <span class="k">"enabled_channels"</span>: 2 },
-  { <span class="k">"name"</span>: <span class="s">"qq-main"</span>, <span class="k">"kind"</span>: <span class="s">"channel"</span>, <span class="k">"type"</span>: <span class="s">"qq_bot"</span>, <span class="k">"status"</span>: <span class="s">"ok"</span> }
-] }</div></div></div>
-        </div>
-
-        <div class="stack" style="position:sticky;top:100px">
-          <div class="card"><div class="card-head"><h3>${$t('提示')}</h3></div>
-            <div class="card-body tight"><p class="hint" style="font-size:11.5px;line-height:1.7">${$t('调用方 HTTP 超时应设为 <b style="color:var(--ink)">≥ 40 秒</b>：单通道预算 15s，重试与兜底后最坏约 30s。')}</p>
-              <div class="hr" style="margin:10px 0"></div>
-              <p class="hint" style="font-size:11.5px;line-height:1.7">${$t('超时后重试会产生重复消息——平台不支持幂等。网关以「重复内容抑制」封顶。')}</p></div></div>
-          <div class="card"><div class="card-head"><h3>${$t('本期平台')}</h3></div>
-            <div class="card-body tight"><span class="st st--info"><i></i>${$t('QQ 官方机器人')}</span>
-              <p class="hint" style="font-size:11.5px;margin-top:8px;line-height:1.7">${$t('其余 7 个平台在后续版本接入，接入方式与服务端契约不变。')}</p></div></div>
-        </div>
-      </div>
+      <div class="card"><div class="card-body">
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">${grid}</div>
+        <p class="hint" style="margin-top:12px;font-size:11.5px">${$t('点平台打开该平台文档；新建通道的表单里也有同一份入口。')}</p>
+      </div></div>
     </div></div></section>`;
+
+  $$('#view [data-doc]').forEach((b) => b.addEventListener('click', () => {
+    location.hash = '#/platforms/' + encodeURIComponent(b.dataset.doc);
+  }));
+}
+
+/* ---------------- 平台文档（内联渲染） ----------------
+ * 文档页是独立静态 HTML（自带头部与侧栏）。这里只取 main.doc-main 的正文注入主控，
+ * 复用 /docs/docs.css 排版（容器本身就是 .doc-main），样式按需加载，首页不多一个请求。
+ * 相比 iframe / 新标签页：URL 可分享（#/platforms/<name>）、无嵌套滚动、Ctrl+F 直接搜、
+ * 主题与字体天然一致。
+ */
+const DOC_CACHE = new Map();
+let docCssReady = null;
+
+function loadDocCss() {
+  if (docCssReady) return docCssReady;
+  docCssReady = new Promise((ok, fail) => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = '/docs/docs.css';
+    link.onload = ok;
+    link.onerror = () => { docCssReady = null; fail(new Error($t('文档样式加载失败'))); };
+    document.head.appendChild(link);
+  });
+  return docCssReady;
+}
+
+async function loadDocHtml(name) {
+  if (DOC_CACHE.has(name)) return DOC_CACHE.get(name);
+  const res = await fetch('/docs/platforms/' + encodeURIComponent(name) + '.html', { credentials: 'same-origin' });
+  if (!res.ok) throw new Error($t('没有找到该平台的接入文档。'));
+  const html = await res.text();
+  DOC_CACHE.set(name, html);
+  return html;
+}
+
+// 解析静态页 → 返回可注入的 <main>（已按当前语言筛选、站内链接改写）。
+async function buildPlatformDoc(name) {
+  const safe = /^[a-z0-9_-]+$/i.test(name) ? name : '';
+  if (!safe) throw new Error($t('没有找到该平台的接入文档。'));
+  const [html] = await Promise.all([loadDocHtml(safe), loadDocCss()]);
+
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const main = doc.querySelector('main.doc-main');
+  if (!main) throw new Error($t('文档内容解析失败。'));
+
+  // 正文是中英双块：只显示当前语言那一份。
+  const lang = (typeof window.NH_LANG === 'function' ? window.NH_LANG() : 'zh');
+  main.querySelectorAll('[data-doc-lang]').forEach((el) => { el.hidden = el.dataset.docLang !== lang; });
+
+  // 站内绝对链接改写成主控路由，避免点一下就整页跳出控制台。
+  // data-doc-go 记下目标平台：整页视图直接走 hash，浮层则自行接管（不换掉背后的插件页）。
+  main.querySelectorAll('a[href]').forEach((a) => {
+    const href = a.getAttribute('href') || '';
+    const m = href.match(/^\/docs\/platforms\/([a-z0-9_-]+)\.html$/i);
+    if (m) { a.setAttribute('href', '#/platforms/' + m[1]); a.dataset.docGo = m[1]; return; }
+    if (href === '/' || href === '/docs/' || href === '/docs/index.html') {
+      a.setAttribute('href', '#/platforms'); a.dataset.docGo = ''; return;
+    }
+    if (/^https?:\/\//i.test(href)) { a.target = '_blank'; a.rel = 'noopener'; return; }
+    if (href.startsWith('/')) a.removeAttribute('href'); // 其余站内路径在控制台内无对应视图，降级为纯文本
+  });
+  return { main, name: safe };
+}
+
+// 整页视图：#/platforms/<name>
+async function renderPlatformDoc(host, name) {
+  const { main, name: safe } = await buildPlatformDoc(name);
+
+  host.innerHTML = `<section class="view on"><div class="content"><div class="wrap" style="max-width:1180px">
+    <div class="doc-embed-bar">
+      <a class="btn btn-quiet btn-sm" href="#/platforms">${icon('i-arrow', ' flip')}${$t('返回平台接入')}</a>
+      <span class="sp"></span>
+      <a class="btn btn-quiet btn-sm" href="/docs/platforms/${esc(safe)}.html" target="_blank" rel="noopener">${$t('新窗口打开')}${icon('i-chev')}</a>
+    </div>
+    <div class="doc-main doc-embed"></div>
+  </div></div></section>`;
+
+  host.querySelector('.doc-embed').appendChild(main);
+  window.scrollTo({ top: 0 });
+}
+
+/* ---------------- 文档浮层（插件页内打开） ----------------
+ * 插件页跑在 #/p/<name> 的 iframe 里，跳整页会把「新增通道」抽屉里未提交的表单冲掉。
+ * 这里用浮层盖在主控上，背后 iframe、抽屉、输入值全都不动，关掉即回。
+ * 浮层内点平台互链只换浮层内容，不碰 location.hash。
+ */
+let docOv = null;
+
+function ensureDocOverlay() {
+  if (docOv) return docOv;
+  docOv = document.createElement('div');
+  docOv.className = 'doc-ov';
+  docOv.id = 'doc-ov';
+  docOv.hidden = true;
+  docOv.innerHTML = `<div class="doc-ov-back" data-doc-close></div>
+    <div class="doc-ov-panel" role="dialog" aria-modal="true" aria-labelledby="doc-ov-t">
+      <div class="doc-ov-head">
+        <span class="doc-ov-title" id="doc-ov-t"></span>
+        <span class="sp"></span>
+        <a class="btn btn-quiet btn-sm" id="doc-ov-raw" target="_blank" rel="noopener" hidden>${$t('新窗口打开')}${icon('i-chev')}</a>
+        <button class="icon-btn" type="button" data-doc-close aria-label="${esc($t('关闭'))}" title="${esc($t('关闭'))}">${icon('i-x')}</button>
+      </div>
+      <div class="doc-ov-body" id="doc-ov-body"></div>
+    </div>`;
+  document.body.appendChild(docOv);
+  docOv.addEventListener('click', (e) => {
+    if (e.target.closest('[data-doc-close]')) { closeDocOverlay(); return; }
+    const go = e.target.closest('[data-doc-go]');
+    if (!go) return;
+    e.preventDefault(); // 浮层里不跳 hash，否则整页视图会盖在插件页上面
+    if (go.dataset.docGo) openDocOverlay(go.dataset.docGo);
+    else closeDocOverlay();
+  });
+  return docOv;
+}
+
+async function openDocOverlay(name) {
+  const el = ensureDocOverlay();
+  const body = $('#doc-ov-body');
+  const title = $('#doc-ov-t');
+  el.hidden = false;
+  document.body.style.overflow = 'hidden';
+  title.textContent = '';
+  const raw = $('#doc-ov-raw');
+  raw.hidden = true;
+  body.innerHTML = `<div class="hint" style="padding:48px 0;text-align:center">${$t('加载中…')}</div>`;
+  try {
+    const { main, name: safe } = await buildPlatformDoc(name);
+    body.innerHTML = '';
+    body.appendChild(main);
+    body.scrollTop = 0;
+    const shown = main.querySelector('[data-doc-lang]:not([hidden])') || main;
+    const h1 = shown.querySelector('h1');
+    title.textContent = h1 ? h1.textContent.trim() : safe;
+    raw.href = '/docs/platforms/' + encodeURIComponent(safe) + '.html';
+    raw.hidden = false;
+  } catch (e) {
+    body.innerHTML = `<div style="padding:24px"><div class="notice notice--err">${icon('i-alert')}<div>${esc(e.message)}</div></div></div>`;
+  }
+  const close = el.querySelector('.icon-btn');
+  if (close) close.focus();
+}
+
+function closeDocOverlay() {
+  if (!docOv || docOv.hidden) return false;
+  docOv.hidden = true;
+  document.body.style.overflow = document.querySelector('.drawer.on, .modal.on') ? 'hidden' : '';
+  return true;
 }
 
 /* ---------------- 抽屉 / 弹窗 / 通用交互 ---------------- */
@@ -1860,7 +2039,9 @@ document.addEventListener('click', (e) => {
   if (relog) { e.preventDefault(); openLogSafe(relog.dataset.relog); return; }
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { closeDrawers(); closeModals(); }
+  if (e.key !== 'Escape') return;
+  if (closeDocOverlay()) return; // 浮层开着时只关浮层，别动背后
+  closeDrawers(); closeModals();
 });
 
 $('#g-save').addEventListener('click', saveGroup);

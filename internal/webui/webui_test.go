@@ -7,22 +7,15 @@ import (
 	"testing"
 )
 
-// 文档站是独立的处理器（由挂载方加登录校验），这里只验证文件能正确吐出。
+// 文档站是独立的处理器（由挂载方加登录校验），这里只验证内嵌站点资源能正确吐出。
+// 平台文档不在 dist 里了，见 TestDocsHandlerResolvesPluginDocs。
 func TestDocsHandlerServesEmbeddedDocs(t *testing.T) {
-	h := DocsHandler()
+	h := DocsHandler(nil)
 	cases := []struct {
 		path string
 		want string
 	}{
 		{"/docs/index.html", "notify-hub 文档"},
-		{"/docs/platforms/qq.html", "接入 QQ 机器人"},
-		{"/docs/platforms/telegram.html", "接入 Telegram"},
-		{"/docs/platforms/dingtalk.html", "接入钉钉"},
-		{"/docs/platforms/feishu_bot.html", "接入飞书 Bot"},
-		{"/docs/platforms/discord.html", "接入 Discord"},
-		{"/docs/platforms/slack.html", "接入 Slack"},
-		{"/docs/platforms/email_smtp.html", "接入邮箱 SMTP"},
-		{"/docs/platforms/provider_demo.html", "示例渠道"},
 		{"/docs/docs.js", "doc-nav"},
 		{"/docs/i18n.js", "NH_I18N_ADD"},
 		{"/docs/docs.css", "data-doc-lang"},
@@ -46,42 +39,78 @@ func TestDocsHandlerServesEmbeddedDocs(t *testing.T) {
 		t.Fatalf("/docs/ redirect = %d %q", rr.Code, rr.Header().Get("Location"))
 	}
 
-	// 每篇文档都带英文正文块，语言状态与控制台共用 localStorage.nh_lang。
-	english := map[string]string{
-		"/docs/index.html":                   "Get started in 30 seconds",
-		"/docs/platforms/qq.html":            "Connect a QQ bot",
-		"/docs/platforms/telegram.html":      "Connect Telegram",
-		"/docs/platforms/dingtalk.html":      "Connect DingTalk",
-		"/docs/platforms/feishu_bot.html":    "Connect a Feishu bot",
-		"/docs/platforms/discord.html":       "Connect Discord",
-		"/docs/platforms/slack.html":         "Connect Slack",
-		"/docs/platforms/email_smtp.html":    "Connect email (SMTP)",
-		"/docs/platforms/provider_demo.html": "Example channel",
-	}
-	for path, want := range english {
-		t.Run("en "+path, func(t *testing.T) {
-			rr := httptest.NewRecorder()
-			h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, path, nil))
-			body := rr.Body.String()
-			if !strings.Contains(body, `data-doc-lang="en"`) {
-				t.Fatal("missing English content block")
-			}
-			if !strings.Contains(body, want) {
-				t.Fatalf("body does not contain %q", want)
-			}
-		})
+	// 首页保留英文正文块，语言状态与控制台共用 localStorage.nh_lang。
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/docs/index.html", nil))
+	if body := rr.Body.String(); !strings.Contains(body, `data-doc-lang="en"`) ||
+		!strings.Contains(body, "Get started in 30 seconds") {
+		t.Fatal("index.html 缺少英文正文块")
 	}
 }
 
-// 文档站缺页必须 404：回落到控制台首页会让 /docs 变成第二个 SPA 入口。
+// 平台文档随插件走：URL 仍是 /docs/platforms/<name>.html，内容由注入的 resolver 提供。
+func TestDocsHandlerResolvesPluginDocs(t *testing.T) {
+	plugin := []byte(`<!doctype html><html><body><h1>接入 QQ 机器人</h1>` +
+		`<section data-doc-lang="zh">中文</section><section data-doc-lang="en" hidden>EN</section></body></html>`)
+	h := DocsHandler(func(name string) ([]byte, bool) {
+		if name == "qq" {
+			return plugin, true
+		}
+		return nil, false
+	})
+
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/docs/platforms/qq.html", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rr.Code)
+	}
+	if !strings.Contains(rr.Body.String(), "接入 QQ 机器人") {
+		t.Fatal("resolver 内容未被吐出")
+	}
+	if ct := rr.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+		t.Fatalf("Content-Type = %q", ct)
+	}
+	if cc := rr.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("Cache-Control = %q, want no-store", cc)
+	}
+}
+
+// 没有一个能兜底的宽松路径：缺页必须 404，否则 /docs 会变成第二个 SPA 入口。
 func TestDocsHandlerMissingPageIs404(t *testing.T) {
-	h := DocsHandler()
-	for _, p := range []string{"/docs/nope.html", "/docs/platforms/nope.html", "/docs/../index.html", "/"} {
+	called := 0
+	h := DocsHandler(func(string) ([]byte, bool) { called++; return nil, false })
+	for _, p := range []string{
+		"/docs/nope.html",
+		"/docs/platforms/nope.html",  // resolver 未命中
+		"/docs/platforms/.html",      // 名字为空
+		"/docs/platforms/a/b.html",   // 多级路径
+		"/docs/platforms/qq.js",      // 只认 .html
+		"/docs/../internal/webui.go", // 穿越
+		"/",
+	} {
 		rr := httptest.NewRecorder()
 		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, p, nil))
 		if rr.Code != http.StatusNotFound {
 			t.Fatalf("%s = %d, want 404", p, rr.Code)
 		}
+	}
+
+	// 只有 platforms/<name>.html 这一种形态才会去问插件，其余资源不进 resolver。
+	before := called
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/docs/docs.css", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("/docs/docs.css = %d, want 200", rr.Code)
+	}
+	if called != before {
+		t.Fatalf("非平台文档路径不应调用 resolver（called %d -> %d）", before, called)
+	}
+
+	// resolver 为 nil 时同样安全降级。
+	rr = httptest.NewRecorder()
+	DocsHandler(nil).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/docs/platforms/qq.html", nil))
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("nil resolver = %d, want 404", rr.Code)
 	}
 }
 

@@ -249,6 +249,7 @@ type providerView struct {
 	Version     string `json:"version"`
 	Category    string `json:"category"`
 	AdminUI     bool   `json:"admin_ui"`
+	Docs        bool   `json:"docs"`
 	Sender      bool   `json:"sender"`
 	ChannelType string `json:"channel_type"`
 	AdminURL    string `json:"admin_url"`
@@ -282,6 +283,9 @@ func (s *Server) handleProviderList(w http.ResponseWriter, r *http.Request, _ st
 			v.AdminUI = true
 			v.AdminURL = ProviderUIPrefix + p.Name() + "/"
 		}
+		// 文档随插件走：前端据此决定要不要给「接入文档」入口，
+		// 否则插件没带 docs.html 时点进去只会得到 404。
+		v.Docs = contract.HasPluginDocs(p)
 		out = append(out, v)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
