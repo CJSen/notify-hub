@@ -40,7 +40,7 @@
 其余约束：
 
 - 目录名以 `.` 或 `_` 开头的直接跳过（Go 本来也会忽略这类目录）。
-- 保留名不能用：`contract`、`registry`、`gen`、`webui`、`internal`、`testdata`（以 `gen/main.go` 的 `reservedDirs` 为准）。
+- 保留名不能用：`contract`、`registry`、`gen`、`webui`、`internal`、`testdata`（生成器 `gen/main.go` 的 `reservedDirs`，会跳过目录）与 `providers`、`api`、`admin`、`static`、`assets`（注册中心 `registry/registry.go` 的 `reserved`，会与公共 API / 静态资源路径冲突）。两套都要避开，目录名撞上任意一套都会注册失败。
 - `channel_type` 在**已启用**的插件之间必须唯一。撞车会在生成期报错；绕过它的后果是 `adapter.Registry` 静默覆盖，表现为线上某类通道被另一个插件接管。
 
 ### 操作步骤
@@ -77,7 +77,13 @@ gen-providers: channel_type: ..., my_hook=my_hook
   "version": "0.1.0",
   "category": "chat",
   "channel_type": "my_hook",
-  "generate": true
+  "generate": true,
+  "i18n": {
+    "en": {
+      "display_name": "My channel",
+      "description": "One line describing this channel"
+    }
+  }
 }
 ```
 
@@ -91,6 +97,7 @@ gen-providers: channel_type: ..., my_hook=my_hook
 | `category` | 分组标签，展示用 |
 | `channel_type` | `channels.type` 的落库值。**省略即等于 `name`**，这是默认路径；只有类型要与插件名脱钩时才写（如 `telegram` → `telegram_bot`）。一旦有存量通道数据，改它等于让老数据失联 |
 | `generate` | 缺省 `true`；`false` = 编译期停用（不注册、页面不挂载、代码与数据都保留） |
+| `i18n.en` | 英文展示元数据覆盖块，只写与中文默认值不同的字段（`display_name` / `short_name` / `description`）。**必须提供英文的 `display_name`**，否则 `TestPluginMetaHasEnglish` 失败；展示元数据不走前端词表 |
 
 ### 3.2 `config.go`：把 `cfg["xxx"]` 收进类型化结构
 
@@ -236,16 +243,19 @@ go test ./internal/provider/...                     # 全量（含契约测试�
 
 ## 6. 上线前检查清单
 
-- [ ] 目录名 / 包名 / `meta.json.name` 三者一致
+- [ ] 目录名 / 包名 / `meta.json.name` 三者一致，且不是保留名（生成器 + 注册中心两套）
 - [ ] `channel_type` 没和别的插件撞车（看 `make generate` 的输出）
-- [ ] `meta.json.generate` 是 `true`
+- [ ] `meta.json.generate` 是 `true`，且 `i18n.en` 至少覆盖 `display_name`
+- [ ] `webui/<name>.svg` 文件名等于插件名（侧栏图标）
+- [ ] `webui/docs.html` 中英双语块 + `data-title-en` 齐全；互链只指向已注册插件，否则 404
+- [ ] `index.html` 是 `<html data-page="provider">`，五段脚本顺序正确（公共 i18n → 公共 provider i18n → plugin.js → 插件 i18n → app.js）
 - [ ] 密钥键名命中 `internal/mask` 规则，或已实现 `SecretKeys()`
 - [ ] `Sender.Validate` 能拦住空值与错形态，且不会误拒合法输入
 - [ ] 错误分类正确：429/5xx 返回 `ErrRetryable`
 - [ ] `MaxChars` / `Rate` 与平台真实上限一致
 - [ ] 前端字段键名与 `ParseConfig` 对齐；密钥留空时不提交该键
 - [ ] `index.html` 里没有手写的「查看文档」按钮（由 `/assets/plugin.js` 按插件名注入）
-- [ ] `go vet ./... && go test ./...` 通过
+- [ ] `go vet ./... && go test ./...` 通过；`node scripts/i18n-check.mjs` 全绿（词表与元数据闸门）
 - [ ] 新建通道 → 保存并测试 → 投递日志里看到 `ok`，且配置接口不回明文
 
 ---
@@ -257,6 +267,10 @@ go test ./internal/provider/...                     # 全量（含契约测试�
 | `go generate` 报「缺少统一构造函数」 | `New` 的参数写成了 import 别名，或签名不是 `func New(env *contract.Env) contract.Provider` |
 | 报「name 字段与目录名不一致」 | 复制模板时只改了目录名或只改了 meta |
 | 生成成功但下拉里没有本插件 | `generate: false`；或没实现 `Sender()`；或没有 `WebUI()` |
+| `TestPluginMetaHasEnglish` 失败 | `meta.json` 漏了 `i18n.en` 块，或没覆盖 `display_name` |
+| 侧栏图标是默认占位 | 缺 `webui/<name>.svg`，或文件名与插件名不一致 |
+| 英文界面露出中文文案 | 界面词条漏进 `webui/i18n.js`，或 `index.html` 没按五段顺序加载 |
+| 点文档 404 | 文档互链指向未注册（`generate: false`）的插件；`DocsHandler` 只认 registry 里的名字 |
 | 页面 404 | 插件未注册（路由未挂载），先重新 `make generate && make build` 并重启 |
 | 保存后密钥变空 | 提交时把空字符串当新值发了；正确做法是留空就不带该键 |
 | 密钥明文回填 | 键名不在 `internal/mask` 规则里，且没实现 `SecretKeys()` |

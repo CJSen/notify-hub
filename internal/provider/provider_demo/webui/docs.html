@@ -36,9 +36,9 @@
     </table>
 
     <h2>1. 准备一个接收端点</h2>
-    <p>任何能接收 JSON POST 的服务都可以。本地联调可用一行 Python：</p>
+    <p>正式投递要求接收端能处理 JSON POST；「检测」按钮只发一次 GET 探测连通性（不投递消息），所以本地联调可用一行 Python：</p>
     <pre><code>python3 -m http.server 9000   # 仅演示连通性，正式联调请用自己的 POST 接口</code></pre>
-    <p>接收端返回 2xx 视为成功；401 / 403 记为配置错误，429 / 5xx 触发退避重试，其他 4xx 记为不可重试失败。响应体前 200 字符会写进投递日志，方便排错。</p>
+    <p>投递时接收端返回 2xx 视为成功；401 / 403 记为配置错误，429 / 5xx 触发退避重试，其他 4xx 记为不可重试失败。响应体前 200 字符会写进投递日志，方便排错。</p>
 
     <h2>2. 在 notify-hub 里新增通道</h2>
     <ol>
@@ -46,7 +46,7 @@
       <li>填通道名称与可选的 <code>webhook_url</code>、<code>auth_token</code>。</li>
       <li>点「检测」确认地址可达，再点「保存并测试」。</li>
     </ol>
-    <div class="doc-note info">示例通道默认不启用；它用于验证网关到接收端的整条链路，不建议用于生产通知。</div>
+    <div class="doc-note info">示例渠道未注册（<code>generate: false</code>），不在侧栏与「新增通道」里出现；它用于验证网关到接收端的整条链路，也是新插件的模板，不建议用于生产通知。</div>
 
     <h2>3. 字段说明</h2>
     <table>
@@ -88,9 +88,9 @@
       </table>
 
       <h2>1. Prepare a receiving endpoint</h2>
-      <p>Any service that accepts JSON POST will do. For a quick local test, one line of Python:</p>
+      <p>Delivery requires a receiver that handles JSON POST; the <strong>Check</strong> button only sends a GET for connectivity (no message is delivered), so a one-line Python server works for a local test:</p>
       <pre><code>python3 -m http.server 9000   # connectivity demo only; use your own POST endpoint for real tests</code></pre>
-      <p>A 2xx response counts as success; 401 / 403 are config errors, 429 / 5xx trigger backoff retries, and other 4xx are non-retryable failures. The first 200 characters of the response body are written to the delivery log for troubleshooting.</p>
+      <p>On delivery, a 2xx response counts as success; 401 / 403 are config errors, 429 / 5xx trigger backoff retries, and other 4xx are non-retryable failures. The first 200 characters of the response body are written to the delivery log for troubleshooting.</p>
 
       <h2>2. Add the channel in notify-hub</h2>
       <ol>
@@ -98,7 +98,7 @@
         <li>Enter a channel name and optionally <code>webhook_url</code> and <code>auth_token</code>.</li>
         <li>Click <strong>Check</strong> to confirm the endpoint is reachable, then <strong>Save &amp; test</strong>.</li>
       </ol>
-      <div class="doc-note info">The example channel is disabled by default. It verifies the whole gateway-to-endpoint chain and is not recommended for production notifications.</div>
+      <div class="doc-note info">The example channel is not registered (<code>generate: false</code>), so it does not appear in the sidebar or the New channel picker. It verifies the whole gateway-to-endpoint chain and serves as the template for new plugins; it is not recommended for production notifications.</div>
 
       <h2>3. Field reference</h2>
       <table>

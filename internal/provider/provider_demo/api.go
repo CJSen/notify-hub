@@ -10,7 +10,9 @@ import (
 )
 
 // POST /probe → 保存前探测 webhook 是否可达。
-// 只做一次 GET，不发送真实消息，因此不会污染对方的业务数据。
+// 只向目标发一次 GET，不投递消息、不污染对方业务数据，因此接收端需能响应 GET；
+// 正式投递走 /send-test 与 Sender.Send 的 JSON POST。任何 <500 的状态都算可达，
+// 401/403/405 说明服务在线只是鉴权或方法不匹配，交由正式投递去报错分类。
 type probeReq struct {
 	URL string `json:"url"`
 }

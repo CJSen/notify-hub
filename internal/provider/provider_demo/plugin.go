@@ -14,7 +14,8 @@
 //
 // 命名约束（否则生成失败或注册失败）：
 //   - 目录名 = 包名 = meta.json 的 name，匹配 ^[a-z][a-z0-9_-]{0,31}$；
-//   - 不能占用保留名 providers / api / admin / webui / static / assets；
+//   - 不能占用保留名：生成器 contract / registry / gen / webui / internal / testdata，
+//     注册中心 providers / api / admin / webui / static / assets（webui 两边都有）；
 //   - 包内必须有且仅有一个 func New(*contract.Env)；
 //   - channel_type 全局唯一（否则 adapter.Registry 会静默覆盖）。
 //
