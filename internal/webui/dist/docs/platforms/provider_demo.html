@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>示例渠道 · notify-hub 文档</title>
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/docs/docs.css">
+</head>
+<body class="doc">
+<header class="doc-top">
+  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg>返回控制台</a>
+  <span class="brand">notify-hub 文档</span>
+  <span class="sp"></span>
+  <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">GitHub ↗</a>
+</header>
+<div class="doc-shell">
+  <aside class="doc-side"><div id="doc-nav"></div></aside>
+  <main class="doc-main">
+    <span class="doc-tag">渠道平台 · provider_demo</span>
+    <h1>示例渠道</h1>
+    <p class="doc-lead">最小通道模板：把消息以 JSON POST 到任意 HTTP 端点。不依赖第三方平台，适合联调与端到端验证，也是新插件的起点。</p>
+
+    <h2>能力概览</h2>
+    <table>
+      <thead><tr><th>项目</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>投递方向</td><td>HTTP POST 到配置的 <code>webhook_url</code></td></tr>
+        <tr><td>请求体</td><td><code>{"text": "...", "title": "...", "link": "..."}</code>，Content-Type: application/json</td></tr>
+        <tr><td>鉴权</td><td>可选 <code>auth_token</code>，非空时以 <code>Authorization: Bearer &lt;token&gt;</code> 发送</td></tr>
+        <tr><td>单条上限</td><td>2000 字符（text 字段），超出自动截断</td></tr>
+        <tr><td>本地限流</td><td>20 条/分/端点</td></tr>
+      </tbody>
+    </table>
+
+    <h2>1. 准备一个接收端点</h2>
+    <p>任何能接收 JSON POST 的服务都可以。本地联调可用一行 Python：</p>
+    <pre><code>python3 -m http.server 9000   # 仅演示连通性，正式联调请用自己的 POST 接口</code></pre>
+    <p>接收端返回 2xx 视为成功；401 / 403 记为配置错误，429 / 5xx 触发退避重试，其他 4xx 记为不可重试失败。响应体前 200 字符会写进投递日志，方便排错。</p>
+
+    <h2>2. 在 notify-hub 里新增通道</h2>
+    <ol>
+      <li>进入 <strong>渠道平台 → 示例渠道 → 新增通道</strong>。</li>
+      <li>填通道名称与可选的 <code>webhook_url</code>、<code>auth_token</code>。</li>
+      <li>点「检测」确认地址可达，再点「保存并测试」。</li>
+    </ol>
+    <div class="doc-note info">示例通道默认不启用；它用于验证网关到接收端的整条链路，不建议用于生产通知。</div>
+
+    <h2>3. 字段说明</h2>
+    <table>
+      <thead><tr><th style="width:24%">字段</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>webhook_url</td><td>接收端地址，必须以 http:// 或 https:// 开头；属于凭证型地址，审计日志会打码。</td></tr>
+        <tr><td>auth_token</td><td>可选 Bearer 令牌；留空表示不修改既有值。</td></tr>
+        <tr><td>本地令牌桶速率</td><td>模板默认 20 条/分，只能调低。</td></tr>
+        <tr><td>单次超时</td><td>0 表示沿用全局设置。</td></tr>
+      </tbody>
+    </table>
+
+    <h2>4. 用它开发新插件</h2>
+    <ol>
+      <li>复制 <code>internal/provider/provider_demo</code> 目录并改名。</li>
+      <li>修改 <code>meta.json</code>（name / display_name / i18n 等），把 <code>generate</code> 设为 <code>true</code>。</li>
+      <li>在 <code>config.go</code> 定义字段与校验，在 <code>sender.go</code> 实现 <code>adapter.Sender</code>。</li>
+      <li>用 <code>make generate</code> 重新生成注册表，再 <code>make build</code>。</li>
+    </ol>
+    <p>WebUI 资源放在插件目录的 <code>webui/</code> 下，<code>//go:embed webui</code> 会递归嵌入，新增静态文件无需改路由；页面按 <code>/admin/providers/&lt;name&gt;/</code> 访问。</p>
+
+    <div class="doc-foot">上一篇：<a href="/docs/platforms/email_smtp.html">邮箱 SMTP</a> · 下一篇：<a href="/docs/index.html">文档首页</a></div>
+  </main>
+</div>
+<script src="/docs/docs.js"></script>
+</body>
+</html>

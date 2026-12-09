@@ -4,4 +4,4 @@ package api
 
 // Version 程序版本号。唯一真源是仓库根目录的 VERSION 文件，
 // 改动后执行 make generate（构建时会自动执行）。
-var Version = "v1.2.2"
+var Version = "v0.9.3"

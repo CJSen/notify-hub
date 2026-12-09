@@ -94,6 +94,7 @@
     '审计日志': 'Audit log',
     '参考': 'Reference',
     '接入指南': 'Integration guide',
+    '文档': 'Docs',
     '渠道平台': 'Platforms',
     '服务正常': 'Service healthy',
     '管': 'A',

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>接入邮箱 SMTP · notify-hub 文档</title>
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/docs/docs.css">
+</head>
+<body class="doc">
+<header class="doc-top">
+  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg>返回控制台</a>
+  <span class="brand">notify-hub 文档</span>
+  <span class="sp"></span>
+  <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">GitHub ↗</a>
+</header>
+<div class="doc-shell">
+  <aside class="doc-side"><div id="doc-nav"></div></aside>
+  <main class="doc-main">
+    <span class="doc-tag">渠道平台 · email_smtp</span>
+    <h1>接入邮箱 SMTP</h1>
+    <p class="doc-lead">通过任意 SMTP 服务器发信。一个通道 = 一个发件账号 + 一组收件人。</p>
+
+    <h2>能力概览</h2>
+    <table>
+      <thead><tr><th>项目</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>投递方向</td><td>主动发信；支持多收件人（To）与抄送（Cc），各最多 20 个</td></tr>
+        <tr><td>标题 / 正文</td><td><code>title</code> 作为 Subject（无标题时取正文首行前 30 字）；正文为 <code>content</code> + 末尾链接</td></tr>
+        <tr><td>正文格式</td><td>纯文本（text/plain）或 HTML + 纯文本（multipart/alternative）</td></tr>
+        <tr><td>单条上限</td><td>30000 字符，超出自动截断</td></tr>
+        <tr><td>本地限流</td><td>10 封/分/服务器+发件人，避免被判为垃圾邮件源</td></tr>
+        <tr><td>凭据</td><td><code>password</code> 授权码 / 密码，AES-256-GCM 加密存储，保存后不可回读</td></tr>
+      </tbody>
+    </table>
+
+    <h2>1. 在邮箱侧准备</h2>
+    <ul>
+      <li><strong>个人邮箱</strong>（QQ / 163 等）：在邮箱设置里开启 SMTP 服务并生成<strong>授权码</strong>，用它当密码；登录密码通常无效。</li>
+      <li><strong>企业 / 自建邮箱</strong>：填企业 SMTP 服务器地址与账号密码；自有域名务必在 DNS 配好 <strong>SPF、DKIM、DMARC</strong>，否则容易被判垃圾邮件。</li>
+      <li>内网中继无认证时，用户名与密码都可以留空。</li>
+    </ul>
+    <table>
+      <thead><tr><th>加密方式</th><th>常见端口</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>STARTTLS（默认）</td><td>587</td><td>先明文连接再升级 TLS，主流选择</td></tr>
+        <tr><td>SSL / 隐式 TLS</td><td>465</td><td>连接即 TLS</td></tr>
+        <tr><td>不加密</td><td>25</td><td>仅用于可信内网中继</td></tr>
+      </tbody>
+    </table>
+
+    <h2>2. 在 notify-hub 里新增通道</h2>
+    <ol>
+      <li>进入 <strong>渠道平台 → 邮箱 SMTP → 新增通道</strong>。</li>
+      <li>填 SMTP 服务器（只填域名或 IP，不带协议头与路径）、端口、加密方式。</li>
+      <li>填用户名与密码 / 授权码，点「检测连接」确认握手与认证通过。</li>
+      <li>填发件人地址（留空回落到用户名）、发件人名称、收件人、抄送。</li>
+      <li>可选设置主题前缀（如 <code>[prod] </code>）区分环境；正文格式默认纯文本。</li>
+      <li>点「保存并测试」。自测成功会发一封真实邮件，请到收件箱确认。</li>
+    </ol>
+
+    <h2>3. 字段说明</h2>
+    <table>
+      <thead><tr><th style="width:24%">字段</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>host / port</td><td>SMTP 地址与端口；端口留空按加密方式取默认（587 / 465 / 25），也支持 <code>host:port</code> 写法。</td></tr>
+        <tr><td>加密方式</td><td><code>starttls</code> / <code>ssl</code> / <code>none</code>。</td></tr>
+        <tr><td>用户名 / 密码</td><td>多数邮箱用户名就是完整地址；密码留空表示不修改（仅限编辑已有通道）。</td></tr>
+        <tr><td>发件人地址 / 名称</td><td>多数服务商要求发件人与登录账号一致，否则拒发；名称是收件箱里显示的名字。</td></tr>
+        <tr><td>收件人 / 抄送</td><td>多个地址用逗号、分号或空格分隔；抄送人不会出现在 To 里。</td></tr>
+        <tr><td>主题前缀</td><td>拼在 Subject 前面，便于区分环境或系统。</td></tr>
+        <tr><td>正文格式</td><td>纯文本更不易进垃圾箱；HTML 会额外生成一份保留换行、链接可点的正文。</td></tr>
+        <tr><td>跳过 TLS 证书校验</td><td>仅用于自建服务器的自签证书；公网邮箱不要勾选。</td></tr>
+        <tr><td>单次超时 / 本地令牌桶速率</td><td>超时留空或 0 沿用全局设置；速率默认 10 封/分。</td></tr>
+      </tbody>
+    </table>
+
+    <h2>4. 验证与排错</h2>
+    <table>
+      <thead><tr><th style="width:30%">现象</th><th>处理</th></tr></thead>
+      <tbody>
+        <tr><td>认证失败（535 / auth_failed）</td><td>QQ / 163 必须用授权码不是登录密码；确认用户名与发件人地址匹配。</td></tr>
+        <tr><td>TLS 证书校验失败</td><td>公网邮箱不要跳过校验；自建自签证书可勾选「跳过 TLS 证书校验」。</td></tr>
+        <tr><td>连不上服务器 / 超时</td><td>检查 host / port / 加密方式组合，确认出站 25 / 465 / 587 未被云厂商封禁。</td></tr>
+        <tr><td>邮件进垃圾箱</td><td>补 SPF / DKIM / DMARC；改用纯文本正文；降低发送频率。</td></tr>
+        <tr><td>550 / 收件人不存在</td><td>核对收件人地址；一次投递里任何一个地址非法都会在保存校验时拦下。</td></tr>
+        <tr><td>收件人超过 20 个</td><td>拆成多个通道；单封上限 20 个收件人、20 个抄送。</td></tr>
+      </tbody>
+    </table>
+
+    <div class="doc-foot">上一篇：<a href="/docs/platforms/slack.html">Slack</a> · 下一篇：<a href="/docs/platforms/provider_demo.html">示例渠道</a></div>
+  </main>
+</div>
+<script src="/docs/docs.js"></script>
+</body>
+</html>

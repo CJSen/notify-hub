@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>接入 Slack · notify-hub 文档</title>
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/docs/docs.css">
+</head>
+<body class="doc">
+<header class="doc-top">
+  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg>返回控制台</a>
+  <span class="brand">notify-hub 文档</span>
+  <span class="sp"></span>
+  <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">GitHub ↗</a>
+</header>
+<div class="doc-shell">
+  <aside class="doc-side"><div id="doc-nav"></div></aside>
+  <main class="doc-main">
+    <span class="doc-tag">渠道平台 · slack_bot</span>
+    <h1>接入 Slack</h1>
+    <p class="doc-lead">支持两种投递方式，先选方式再动手，能省掉一半权限麻烦。</p>
+
+    <h2>两种方式怎么选</h2>
+    <table>
+      <thead><tr><th>对比</th><th>机器人 Token（<code>send_mode=bot</code>）</th><th>Incoming Webhook（<code>send_mode=webhook</code>）</th></tr></thead>
+      <tbody>
+        <tr><td>建 Slack 应用</td><td>需要</td><td>需要</td></tr>
+        <tr><td>配 scope</td><td>需要 <code>chat:write</code></td><td><strong>不需要</strong></td></tr>
+        <tr><td>邀请机器人进频道</td><td>需要（公开频道可用 <code>chat:write.public</code> 免邀请）</td><td>不需要，webhook 建好就绑定频道</td></tr>
+        <tr><td>发几个频道</td><td>一个通道发一个频道；多频道建多个通道</td><td>一个 webhook 只能发它绑定的那个频道</td></tr>
+        <tr><td>获取频道列表</td><td>能（页面「获取」按钮）</td><td>不能</td></tr>
+      </tbody>
+    </table>
+    <p><strong>推荐</strong>：只想往某频道推一条消息 → Webhook，零权限配置；要发多个频道或用「获取」挑频道 → 机器人 Token。</p>
+
+    <h2>能力概览</h2>
+    <table>
+      <thead><tr><th>项目</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>消息格式</td><td>纯文本（Slack mrkdwn）；<code>title</code> 首行，<code>link</code> 末尾，关闭链接预览</td></tr>
+        <tr><td>单条上限</td><td>3900 字符，超出自动截断</td></tr>
+        <tr><td>本地限流</td><td>50 条/分/目标（频道、用户或 webhook 地址）</td></tr>
+        <tr><td>凭据</td><td><code>bot_token</code> 或 <code>webhook_url</code>，加密存储、审计打码</td></tr>
+      </tbody>
+    </table>
+
+    <h2>1. Webhook 方式（最低成本）</h2>
+    <ol>
+      <li>打开 <a href="https://api.slack.com/apps" target="_blank" rel="noopener">Slack App 管理</a> → <strong>Create New App → From scratch</strong>，填名字、选工作区。</li>
+      <li>左侧 <strong>Incoming Webhooks</strong> → 打开 <strong>Activate Incoming Webhooks</strong>。</li>
+      <li>点 <strong>Add New Webhook to Workspace</strong> → 选频道 → <strong>Allow</strong>。</li>
+      <li>复制生成的地址（<code>https://hooks.slack.com/services/...</code>）。</li>
+      <li>notify-hub → Slack → 新增通道 → 投递方式选 <strong>Incoming Webhook</strong> → 粘贴地址 → 保存并测试。</li>
+    </ol>
+    <div class="doc-note">Webhook 地址本身就是凭据，拿到就能往该频道发消息；不要贴到公开仓库或聊天记录。想换频道只能重新生成地址，或改用机器人 Token。</div>
+
+    <h2>2. 机器人 Token 方式</h2>
+    <h3>2.1 建应用并加权限</h3>
+    <ol>
+      <li><strong>Create New App → From scratch</strong>，选工作区。</li>
+      <li>左侧 <strong>OAuth &amp; Permissions → Scopes → Bot Token Scopes → Add an OAuth Scope</strong>：</li>
+    </ol>
+    <table>
+      <thead><tr><th style="width:22%">Scope</th><th>作用</th></tr></thead>
+      <tbody>
+        <tr><td><code>chat:write</code></td><td><strong>发消息必加</strong>；缺了报 <code>missing_scope</code></td></tr>
+        <tr><td><code>channels:read</code> / <code>groups:read</code></td><td>页面「获取」列公开 / 私密频道；手填频道 ID 不需要</td></tr>
+        <tr><td><code>im:read</code> / <code>mpim:read</code></td><td>列出已有私聊</td></tr>
+        <tr><td><code>users:read</code></td><td>弹窗里「找人」列出成员</td></tr>
+        <tr><td><code>im:write</code></td><td>给<strong>用户 ID</strong> 发私聊（对方没跟机器人聊过也能发）</td></tr>
+        <tr><td><code>chat:write.public</code></td><td>免邀请发到公开频道</td></tr>
+      </tbody>
+    </table>
+    <div class="doc-note">改完 scope <strong>必须重新安装应用</strong>，否则旧 Token 不带新权限；安装后重新复制新的 <code>xoxb-…</code> 填回通道。</div>
+    <h3>2.2 安装、邀请、填入</h3>
+    <ol>
+      <li>点 <strong>Install to Workspace</strong>（已装过则 <strong>Reinstall</strong>）→ <strong>Allow</strong>，同页复制 <strong>Bot User OAuth Token</strong>（<code>xoxb-…</code>）。</li>
+      <li>在目标频道输入 <code>/invite @你的机器人名</code>。不加 <code>chat:write.public</code> 时，公开频道也必须邀请；私密频道无论如何都要邀请。</li>
+      <li>notify-hub → Slack → 新增通道 → 选 <strong>机器人 Token</strong> → 粘贴 Token → 点「检测」；频道可用「获取」从列表挑，也可手填频道 ID（<code>C0123ABCD</code>）、频道名（<code>#general</code>）或用户 ID（<code>U0123ABCD</code>，发私聊）。</li>
+      <li>点「保存并测试」。</li>
+    </ol>
+    <h3>2.3 发私聊的额外一步</h3>
+    <p>用用户 ID 发私聊需要 <code>im:write</code>，并且应用必须打开 Messages Tab：<strong>App Home → Show Tabs → Messages Tab</strong>（建议同时勾上允许用户在消息标签里发消息）。这个开关保存即生效，不需要重装应用，但 scope 变更后仍需 Reinstall。</p>
+
+    <h2>3. 字段说明</h2>
+    <table>
+      <thead><tr><th style="width:24%">字段</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>投递方式</td><td><code>bot</code> 机器人 Token / <code>webhook</code> Incoming Webhook。切换后显示对应凭据字段，凭据独立保存。</td></tr>
+        <tr><td>Bot Token</td><td><code>xoxb-…</code>；编辑时留空表示不修改。</td></tr>
+        <tr><td>频道 / 用户 ID</td><td>频道 ID <code>C…</code> / <code>G…</code>、用户 ID <code>U…</code> 或频道名 <code>#general</code>；不支持 <code>@用户名</code>。</td></tr>
+        <tr><td>Webhook URL</td><td>https://hooks.slack.com/services/... 地址，即凭据。</td></tr>
+        <tr><td>单次超时 / 本地令牌桶速率</td><td>超时留空或 0 沿用全局设置；速率默认 50 条/分。</td></tr>
+      </tbody>
+    </table>
+
+    <h2>4. 错误码对照</h2>
+    <table>
+      <thead><tr><th style="width:30%">错误码</th><th>处理</th></tr></thead>
+      <tbody>
+        <tr><td><code>missing_scope</code></td><td>按提示补 scope → Reinstall to Workspace → 换新的 Token。</td></tr>
+        <tr><td><code>invalid_auth</code> / <code>not_authed</code> / <code>token_revoked</code></td><td>Token 无效或被撤销，重新安装应用。</td></tr>
+        <tr><td><code>not_in_channel</code></td><td><code>/invite @机器人</code>，或改用 Webhook。</td></tr>
+        <tr><td><code>channel_not_found</code></td><td>频道 ID 错误或机器人无权访问；私密频道先邀请。</td></tr>
+        <tr><td><code>messages_tab_disabled</code></td><td>App Home → Show Tabs → 勾 Messages Tab。</td></tr>
+        <tr><td><code>is_archived</code></td><td>频道已归档，换频道。</td></tr>
+        <tr><td><code>msg_too_long</code></td><td>超长；notify-hub 已按 3900 字符截断，正常不会触发。</td></tr>
+        <tr><td><code>ratelimited</code></td><td>触发平台限流，引擎自动退避重试。</td></tr>
+      </tbody>
+    </table>
+    <div class="doc-note info">Slack 用 mrkdwn 不是 Markdown：加粗是 <code>*粗*</code>，链接是 <code>&lt;https://x|文案&gt;</code>。自建网关联调可用 <code>NH_SLACK_API_BASE</code> 覆盖 API 地址。</div>
+
+    <div class="doc-foot">上一篇：<a href="/docs/platforms/discord.html">Discord</a> · 下一篇：<a href="/docs/platforms/email_smtp.html">邮箱 SMTP</a></div>
+  </main>
+</div>
+<script src="/docs/docs.js"></script>
+</body>
+</html>

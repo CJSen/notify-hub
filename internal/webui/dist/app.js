@@ -17,7 +17,7 @@ const copyAttr = (text) => esc(text).replace(/\n/g, '&#10;');
 
 const state = {
   me: null,
-  range: 'today',
+  range: '7d',
   channels: [],
   groups: [],
   fallback: null,
@@ -356,6 +356,10 @@ function renderShell() {
         <span class="sb-name">notify-hub</span><span class="sb-ver">${esc(state.me.version || '')}</span></div>
       <nav class="nav">${navHTML}</nav>
       <div class="sb-foot">
+        <div class="sb-links">
+          <a href="/docs/index.html" target="_blank" rel="noopener">${icon('i-book')}${$t('文档')}</a>
+          <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">${icon('i-globe')}GitHub</a>
+        </div>
         <div class="sb-health"><span class="dot dot--ok dot--pulse" id="health-dot"></span><span id="health-text">${$t('服务正常')}</span></div>
         <div class="sb-user"><span class="avatar">${$t('管')}</span>
           <span class="who"><b>${$t('管理员')}</b><span>${$t('单用户实例')}</span></span>

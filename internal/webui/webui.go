@@ -1,6 +1,6 @@
 // Package webui 把前端静态资源内嵌进二进制，实现单文件部署。
 // 前端为原生 JS（无构建步骤），路由完全在客户端：
-// /assets/* 映射到内嵌文件，其余路径一律回落 index.html。
+// /assets/* 与 /docs/* 映射到内嵌文件，其余路径一律回落 index.html。
 package webui
 
 import (
@@ -16,7 +16,10 @@ import (
 //go:embed dist
 var embedded embed.FS
 
-const assetPrefix = "/assets/"
+const (
+	assetPrefix = "/assets/"
+	docsPrefix  = "/docs/" // 内嵌文档：/docs/index.html、/docs/platforms/*.html
+)
 
 // FS 返回以 dist 为根的文件系统。
 func FS() fs.FS {
@@ -30,6 +33,7 @@ func FS() fs.FS {
 // Handler 返回整个站点的静态资源处理器。
 //   - /assets/*  内嵌文件，带 ETag；no-cache 表示每次都用 ETag 校验（命中 304 仍省流量），
 //     避免升级后浏览器沿用旧缓存长达 1 小时
+//   - /docs/*    内嵌文档（HTML 页面，随二进制发布）
 //   - 其他路径   index.html，禁止缓存，保证升级即时生效
 func Handler() http.Handler {
 	sub := FS()
@@ -62,13 +66,25 @@ func Handler() http.Handler {
 			return
 		}
 
-		name := strings.TrimPrefix(r.URL.Path, assetPrefix)
-		if name == r.URL.Path || name == "" || strings.Contains(name, "..") {
+		prefix, fsPrefix := "", ""
+		switch {
+		case strings.HasPrefix(r.URL.Path, assetPrefix):
+			prefix, fsPrefix = assetPrefix, ""
+		case strings.HasPrefix(r.URL.Path, docsPrefix):
+			prefix, fsPrefix = docsPrefix, "docs/"
+		}
+		name := strings.TrimPrefix(r.URL.Path, prefix)
+		if prefix == docsPrefix && name == "" {
+			http.Redirect(w, r, docsPrefix+"index.html", http.StatusFound)
+			return
+		}
+		if prefix == "" || name == "" || strings.Contains(name, "..") {
 			serveIndex(w, r, index)
 			return
 		}
 
-		f, err := sub.Open(name)
+		fsName := fsPrefix + name
+		f, err := sub.Open(fsName)
 		if err != nil {
 			serveIndex(w, r, index)
 			return
@@ -79,7 +95,7 @@ func Handler() http.Handler {
 			return
 		}
 
-		if et, ok := etags[name]; ok {
+		if et, ok := etags[fsName]; ok {
 			w.Header().Set("ETag", et)
 			w.Header().Set("Cache-Control", "no-cache")
 			if inm := r.Header.Get("If-None-Match"); inm != "" && strings.Contains(inm, et) {
@@ -87,7 +103,18 @@ func Handler() http.Handler {
 				return
 			}
 		}
-		http.StripPrefix(assetPrefix, fileServer).ServeHTTP(w, r)
+		// FileServer 会把 /xxx/index.html 301 到 /xxx/，文档入口是直链，
+		// 这里直接把内嵌文件写出，避免多一跳跳转与 SPA 回落。
+		if prefix == docsPrefix {
+			body, rerr := fs.ReadFile(sub, fsName)
+			if rerr != nil {
+				serveIndex(w, r, index)
+				return
+			}
+			http.ServeContent(w, r, fsName, time.Time{}, bytes.NewReader(body))
+			return
+		}
+		http.StripPrefix(prefix, fileServer).ServeHTTP(w, r)
 	})
 }
 

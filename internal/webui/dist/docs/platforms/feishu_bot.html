@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>接入飞书 Bot · notify-hub 文档</title>
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/docs/docs.css">
+</head>
+<body class="doc">
+<header class="doc-top">
+  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg>返回控制台</a>
+  <span class="brand">notify-hub 文档</span>
+  <span class="sp"></span>
+  <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">GitHub ↗</a>
+</header>
+<div class="doc-shell">
+  <aside class="doc-side"><div id="doc-nav"></div></aside>
+  <main class="doc-main">
+    <span class="doc-tag">渠道平台 · feishu_bot</span>
+    <h1>接入飞书 Bot</h1>
+    <p class="doc-lead">走飞书<strong>企业自建应用机器人</strong>：App ID / App Secret 换 <code>tenant_access_token</code> 再投递。一个通道 = 一个接收会话。</p>
+
+    <h2>能力概览</h2>
+    <table>
+      <thead><tr><th>项目</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>投递方向</td><td>主动推送：单聊（open_id / 邮箱）与群聊（chat_id）</td></tr>
+        <tr><td>消息格式</td><td>纯文本；<code>title</code> 拼在正文首行，<code>link</code> 追加末尾</td></tr>
+        <tr><td>单条上限</td><td>4000 字符，超出自动截断</td></tr>
+        <tr><td>本地限流</td><td>100 条/分/应用+目标（表单只能调低）</td></tr>
+        <tr><td>凭据</td><td><code>app_id</code>（<code>cli_</code> 开头）+ <code>app_secret</code>，加密存储且不回填明文</td></tr>
+        <tr><td>默认接收方式</td><td>单聊：通知命中一个人最直接，不需要建群</td></tr>
+      </tbody>
+    </table>
+
+    <h2>1. 在飞书侧准备应用</h2>
+    <p>两种方式：</p>
+    <ul>
+      <li><strong>扫码创建（推荐）</strong>：在新增通道表单点「扫码创建应用」，用手机飞书扫码确认，凭证自动回填；选单聊时还会带回扫码人自己的 open_id。二维码 10 分钟有效，同一账号重复扫码返回同一个应用。</li>
+      <li><strong>手动创建</strong>：到飞书开放平台创建企业自建应用 → 开启机器人能力 → 配置可用范围与消息发送权限 → 创建版本并发布 → 在「凭证与基础信息」复制 App ID / App Secret。</li>
+    </ul>
+    <div class="doc-note">群聊需要把机器人拉进目标群；单聊需要应用有对应同事的可见范围。两者都由飞书侧权限决定，页面里的「选择群 / 选择接收人」只列出当前可发的范围。</div>
+
+    <h2>2. 在 notify-hub 里新增通道</h2>
+    <ol>
+      <li>进入 <strong>渠道平台 → 飞书 Bot → 新增通道</strong>。</li>
+      <li>填 App ID / App Secret，或点「扫码创建应用」一次搞定；点「检测凭证」验证。</li>
+      <li>选择<strong>接收方式</strong>：
+        <ul>
+          <li><strong>单聊</strong>：点「选择接收人」从应用可发范围里挑，或手填 <code>ou_</code> 开头的 open_id / 邮箱。</li>
+          <li><strong>群聊</strong>：点「选择群」从机器人所在的群里挑，或手填 <code>oc_</code> 开头的 chat_id。列表为空时可扫码把机器人拉进群，列表会自动刷新。</li>
+        </ul>
+      </li>
+      <li>确认本地速率（默认 100 条/分）与超时设置。</li>
+      <li>点「保存并测试」。飞书侧用消息 ID 与去重键做幂等：同一条消息重发不会重复打扰。</li>
+    </ol>
+
+    <h2>3. 字段说明</h2>
+    <table>
+      <thead><tr><th style="width:24%">字段</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>接收方式</td><td><code>p2p</code> 单聊 / <code>group</code> 群聊，默认单聊。</td></tr>
+        <tr><td>App ID</td><td>企业自建应用的 App ID，以 <code>cli_</code> 开头。</td></tr>
+        <tr><td>App Secret</td><td>应用密钥；编辑时留空表示不修改。</td></tr>
+        <tr><td>目标 ID</td><td>群聊：<code>oc_</code> 开头的 chat_id；单聊：<code>ou_</code> 开头的 open_id 或邮箱地址。目标类型由 ID 形态自动判断。</td></tr>
+        <tr><td>单次超时 / 本地令牌桶速率</td><td>超时 0 沿用全局设置；速率默认 100 条/分。</td></tr>
+      </tbody>
+    </table>
+    <div class="doc-note info">旧版本通道里的 <code>chat_id</code> / <code>open_id</code> / <code>email</code> 字段会自动迁移到 <code>target_id</code>，无需手工改动。</div>
+
+    <h2>4. 验证与排错</h2>
+    <table>
+      <thead><tr><th style="width:30%">错误码 / 现象</th><th>处理</th></tr></thead>
+      <tbody>
+        <tr><td><code>230002</code></td><td>机器人不在该会话中：把机器人拉进群，或重新选择单聊目标。</td></tr>
+        <tr><td><code>99991672</code></td><td>应用缺权限：检查机器人能力、消息发送权限与可用范围，发布新版本后再试。</td></tr>
+        <tr><td><code>99991663</code></td><td>token 失效：引擎会自动清缓存重试一次；仍失败则核对凭证。</td></tr>
+        <tr><td>「选择接收人」列表为空</td><td>在开发者后台把可用范围设为全员或指定同事；也可直接手填 open_id / 邮箱。</td></tr>
+        <tr><td>「选择群」列表为空</td><td>机器人还没进群：在飞书里把机器人拉进目标群，再点「刷新」。</td></tr>
+        <tr><td>已送达但看不到</td><td>确认目标类型：群 chat_id 与单聊 open_id 不能互换；到对应会话里确认。</td></tr>
+      </tbody>
+    </table>
+
+    <div class="doc-foot">上一篇：<a href="/docs/platforms/dingtalk.html">钉钉</a> · 下一篇：<a href="/docs/platforms/discord.html">Discord</a></div>
+  </main>
+</div>
+<script src="/docs/docs.js"></script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>接入 Discord · notify-hub 文档</title>
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/docs/docs.css">
+</head>
+<body class="doc">
+<header class="doc-top">
+  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg>返回控制台</a>
+  <span class="brand">notify-hub 文档</span>
+  <span class="sp"></span>
+  <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">GitHub ↗</a>
+</header>
+<div class="doc-shell">
+  <aside class="doc-side"><div id="doc-nav"></div></aside>
+  <main class="doc-main">
+    <span class="doc-tag">渠道平台 · discord_bot</span>
+    <h1>接入 Discord</h1>
+    <p class="doc-lead">用 Bot Token 把通知投递到服务器频道或私聊（DM）。一个通道 = 一个机器人 + 一个频道。</p>
+
+    <h2>能力概览</h2>
+    <table>
+      <thead><tr><th>项目</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>投递方向</td><td>主动推送到频道 / DM；不处理收到的消息</td></tr>
+        <tr><td>消息格式</td><td>纯文本；<code>title</code> 拼在正文首行，<code>link</code> 追加末尾</td></tr>
+        <tr><td>单条上限</td><td>2000 字符，超出自动截断</td></tr>
+        <tr><td>本地限流</td><td>45 条/分/频道（平台上限约 60，留重试余量）</td></tr>
+        <tr><td>凭据</td><td><code>bot_token</code>，AES-256-GCM 加密存储，保存后不可回读</td></tr>
+        <tr><td>@提及</td><td>默认屏蔽 <code>@everyone</code> / <code>@here</code> / 角色提及，避免通知误伤</td></tr>
+      </tbody>
+    </table>
+
+    <h2>1. 在 Discord 侧准备机器人</h2>
+    <ol>
+      <li>打开 <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">Discord Developer Portal</a> → <strong>New Application</strong>，填名字。</li>
+      <li>左侧 <strong>Bot</strong> → <strong>Reset Token</strong>（或 Copy Token），得到 Bot Token。重置后旧 token 立即失效。</li>
+      <li>左侧 <strong>OAuth2 → URL Generator</strong>：勾选 <code>bot</code> scope，权限至少勾 <strong>Send Messages</strong>（查看频道历史视需要）。复制生成的 URL 在浏览器打开，把机器人邀请进目标服务器。</li>
+      <li>在 Discord 里开启 <strong>设置 → 高级 → 开发者模式</strong>，右键目标频道 → <strong>复制频道 ID</strong>。</li>
+    </ol>
+    <div class="doc-note">发私聊（DM）需要对方先与机器人建立会话；填的是 DM 频道 ID，不是用户 ID。</div>
+
+    <h2>2. 在 notify-hub 里新增通道</h2>
+    <ol>
+      <li>进入 <strong>渠道平台 → Discord → 新增通道</strong>。</li>
+      <li>填 Bot Token（粘贴 <code>Bot xxx</code> 也能识别），点「检测」回显机器人身份。</li>
+      <li>填频道 ID（纯数字雪花 ID），或点「获取」从机器人可见的频道里直接挑。</li>
+      <li>确认「保留 @提及」开关：默认关闭，正文里的 <code>@everyone</code> 等不会真的触发提醒。</li>
+      <li>点「保存并测试」；测试消息送达即完成。</li>
+    </ol>
+
+    <h2>3. 字段说明</h2>
+    <table>
+      <thead><tr><th style="width:24%">字段</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>通道名称</td><td>调用时的 <code>target</code>；与分组名共用命名空间。</td></tr>
+        <tr><td>Bot Token</td><td>开发者后台 Bot 页签的 token；编辑时留空表示不修改。</td></tr>
+        <tr><td>channel_id</td><td>纯数字频道 ID（右键复制）；DM 填 DM 频道 ID。</td></tr>
+        <tr><td>保留 @提及</td><td>默认关闭；开启后正文里的 @everyone / @here / 角色可被触发。</td></tr>
+        <tr><td>单次超时 / 本地令牌桶速率</td><td>超时留空或 0 沿用全局设置；速率默认 45 条/分。</td></tr>
+      </tbody>
+    </table>
+
+    <h2>4. 验证与排错</h2>
+    <table>
+      <thead><tr><th style="width:30%">错误 / 现象</th><th>处理</th></tr></thead>
+      <tbody>
+        <tr><td>401 / <code>invalid_token</code></td><td>Token 无效或已被重置；回开发者后台重新复制并保存。</td></tr>
+        <tr><td>403 / <code>missing_access</code></td><td>机器人没进服务器，或无权访问该频道；用 OAuth2 链接重新邀请。</td></tr>
+        <tr><td>403 / <code>missing_permissions</code></td><td>机器人在该频道缺少「发送消息」权限；在频道权限里补上。</td></tr>
+        <tr><td>404 / <code>unknown_channel</code></td><td>频道不存在或机器人已离开服务器；重新复制频道 ID。</td></tr>
+        <tr><td>403 / <code>dm_closed</code></td><td>对方关闭了来自服务器成员的私聊，或与机器人没有共同服务器。</td></tr>
+        <tr><td>429</td><td>触发平台频控；引擎按响应里的重试时间退避，也可降低本地速率。</td></tr>
+        <tr><td>内容被拒（50035）</td><td>正文超出 2000 字符或含非法内容；检查投递日志里的截断标记。</td></tr>
+      </tbody>
+    </table>
+
+    <div class="doc-foot">上一篇：<a href="/docs/platforms/feishu_bot.html">飞书 Bot</a> · 下一篇：<a href="/docs/platforms/slack.html">Slack</a></div>
+  </main>
+</div>
+<script src="/docs/docs.js"></script>
+</body>
+</html>

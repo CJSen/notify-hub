@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>接入 QQ 机器人 · notify-hub 文档</title>
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/docs/docs.css">
+</head>
+<body class="doc">
+<header class="doc-top">
+  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg>返回控制台</a>
+  <span class="brand">notify-hub 文档</span>
+  <span class="sp"></span>
+  <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">GitHub ↗</a>
+</header>
+<div class="doc-shell">
+  <aside class="doc-side"><div id="doc-nav"></div></aside>
+  <main class="doc-main">
+    <span class="doc-tag">渠道平台 · qq_bot</span>
+    <h1>接入 QQ 机器人</h1>
+    <p class="doc-lead">走 QQ 官方机器人 Bot API，主动消息投递到群聊或单聊。notify-hub 只负责发，不接管机器人收到消息后的对话逻辑。</p>
+
+    <h2>能力概览</h2>
+    <table>
+      <thead><tr><th>项目</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>投递方向</td><td>主动推送（群聊 / 单聊），不支持接收回复后自动应答</td></tr>
+        <tr><td>消息格式</td><td>纯文本；<code>title</code> 拼在正文首行，<code>link</code> 追加末尾</td></tr>
+        <tr><td>单条上限</td><td>1000 字符，超出自动截断（优先保住链接）</td></tr>
+        <tr><td>本地限流</td><td>16 条/分/目标（平台上限 20，表单只能调低）</td></tr>
+        <tr><td>凭据</td><td><code>app_id</code> + <code>app_secret</code>，AES-256-GCM 加密存储，保存后不可回读</td></tr>
+        <tr><td>目标标识</td><td>群 <code>openid</code> / 用户 <code>openid</code>，不是群号或 QQ 号</td></tr>
+      </tbody>
+    </table>
+
+    <h2>1. 在 QQ 侧创建机器人</h2>
+    <p>两种途径，二选一：</p>
+    <ul>
+      <li><strong>扫码创建（推荐）</strong>：在新增通道表单里点「扫码创建机器人」，用手机 QQ 扫码并按提示完成创建与授权。成功后 AppID / AppSecret 自动回填，二维码 10 分钟内有效，过期点「重新获取」。</li>
+      <li><strong>手动创建</strong>：在 QQ 开放平台创建机器人应用，拿到 AppID 与 AppSecret 后手填进表单。</li>
+    </ul>
+    <div class="doc-note">机器人必须先<strong>被拉进目标群</strong>或<strong>与目标用户建立好友关系</strong>，否则即使 openid 正确也发不出去。</div>
+
+    <h2>2. 在 notify-hub 里新增通道</h2>
+    <ol>
+      <li>进入 <strong>渠道平台 → QQ 机器人 → 新增通道</strong>（或在「通道」页点新增通道后选 QQ）。</li>
+      <li>填通道名称（1–64 字符，全局唯一），可选所属分组。</li>
+      <li>选择<strong>接收方式</strong>：单聊（c2c）或群聊（group）。</li>
+      <li>填 AppID / AppSecret（扫码创建时已自动回填）。</li>
+      <li>点目标 ID 右边的「获取 openid」：按弹窗提示，在手机 QQ 里<strong>私聊机器人发一句话</strong>（单聊）或<strong>在群里 @机器人 发一句话</strong>（群聊）。监听到事件后 openid 自动填入，临时连接随即关闭；120 秒内没有消息会自动结束。</li>
+      <li>点「保存并测试」。测试消息送达即接入完成。</li>
+    </ol>
+    <div class="doc-note info">openid 也可以直接从 QQ 侧复制粘贴到目标 ID 字段；「获取」只是省去手工找 id 的步骤。</div>
+
+    <h2>3. 字段说明</h2>
+    <table>
+      <thead><tr><th style="width:24%">字段</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>通道名称</td><td>调用时的 <code>target</code> 值之一；与分组名共用命名空间，全局唯一。</td></tr>
+        <tr><td>所属分组</td><td>可多选。选中后向组名投递即可扇出到组内所有启用通道。</td></tr>
+        <tr><td>接收方式</td><td><code>c2c</code> 单聊 / <code>group</code> 群聊，决定用哪个发送接口。</td></tr>
+        <tr><td>AppID</td><td>机器人应用的 AppID，形如 <code>1020xxxxx</code>。</td></tr>
+        <tr><td>AppSecret</td><td>应用密钥；编辑时留空表示不修改。保存后不可回读。</td></tr>
+        <tr><td>用户 / 群 openid</td><td>单聊填用户 openid，群聊填群 openid。</td></tr>
+        <tr><td>单次超时</td><td>本通道单次请求超时；留空或 0 沿用全局设置。</td></tr>
+        <tr><td>本地令牌桶速率</td><td>默认 16 条/分，只能调低。</td></tr>
+      </tbody>
+    </table>
+
+    <h2>4. 验证与排错</h2>
+    <p>表单里的「试发一条」用当前填写的配置直接投递，不必先保存；「保存并测试」则先落库再发。投递成功与否、失败原因、重发入口都在控制台 <strong>投递日志</strong> 里。</p>
+    <table>
+      <thead><tr><th style="width:24%">现象</th><th>处理</th></tr></thead>
+      <tbody>
+        <tr><td>提示 AppID 无效</td><td>检查是否把 AppSecret 填到了 AppID，或扫码后机器人已被撤销；重新创建机器人。</td></tr>
+        <tr><td>401 / 403</td><td>凭据无效或已轮换，重新复制 AppID / AppSecret 并保存。</td></tr>
+        <tr><td>429 / 限流</td><td>降低表单里的本地令牌桶速率，等待平台窗口恢复；日志会保留上游 <code>retry_after</code> 对应的退避信息。</td></tr>
+        <tr><td>拿不到 openid</td><td>确认接收方式与动作匹配（单聊私聊、群聊 @），机器人已加好友 / 已入群；重试时点「重新获取」，同一 AppID 同时只允许一个发现会话。</td></tr>
+        <tr><td>消息发出但看不到</td><td>确认 openid 类型与接收方式一致；群 openid 与用户 openid 不能互换。</td></tr>
+      </tbody>
+    </table>
+
+    <div class="doc-foot">上一篇：<a href="/docs/index.html">文档首页</a> · 下一篇：<a href="/docs/platforms/telegram.html">Telegram</a></div>
+  </main>
+</div>
+<script src="/docs/docs.js"></script>
+</body>
+</html>

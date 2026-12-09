@@ -15,6 +15,7 @@
     '控制台': 'Console',
     '刷新': 'Refresh',
     '新增通道': 'New channel',
+    '查看文档': 'View docs',
     '已接入通道': 'Configured channels',
     '通道': 'Channel',
     '状态': 'Status',

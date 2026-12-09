@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>接入钉钉 · notify-hub 文档</title>
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/docs/docs.css">
+</head>
+<body class="doc">
+<header class="doc-top">
+  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg>返回控制台</a>
+  <span class="brand">notify-hub 文档</span>
+  <span class="sp"></span>
+  <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">GitHub ↗</a>
+</header>
+<div class="doc-shell">
+  <aside class="doc-side"><div id="doc-nav"></div></aside>
+  <main class="doc-main">
+    <span class="doc-tag">渠道平台 · dingtalk</span>
+    <h1>接入钉钉</h1>
+    <p class="doc-lead">走钉钉<strong>企业内部应用机器人</strong>：用 AppKey / AppSecret 换 accessToken，再按 userId 发单聊、按 openConversationId 发群聊。</p>
+
+    <h2>能力概览</h2>
+    <table>
+      <thead><tr><th>项目</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>投递方向</td><td>主动推送：单聊（userId）/ 群聊（openConversationId）</td></tr>
+        <tr><td>消息格式</td><td>Markdown（默认，标题必填）或纯文本；链接在 Markdown 下转成可点链接</td></tr>
+        <tr><td>单条上限</td><td>3500 字符（保守值，留 JSON 序列化余量）</td></tr>
+        <tr><td>本地限流</td><td>20 条/分/应用+目标</td></tr>
+        <tr><td>凭据</td><td><code>app_key</code> + <code>app_secret</code>，密钥加密存储且编辑时不回填</td></tr>
+        <tr><td>默认接收方式</td><td>单聊（userId 比群 ID 更容易拿到）</td></tr>
+      </tbody>
+    </table>
+
+    <h2>1. 在钉钉侧准备应用</h2>
+    <p>两种方式：</p>
+    <ul>
+      <li><strong>扫码创建（推荐）</strong>：在新增通道抽屉里点「扫码创建应用」，用手机钉钉扫码并确认。凭证自动回填，免去在开发者后台逐项建应用、开机器人能力、发布版本。二维码 15 分钟内有效。</li>
+      <li><strong>手动创建</strong>：到 <a href="https://open-dev.dingtalk.com/fe/app" target="_blank" rel="noopener">钉钉开放平台</a> 创建企业内部应用 → 添加「机器人」能力 → 填机器人信息 → 发布版本 → 在「凭证与基础信息」里复制 Client ID（即 AppKey）与 Client Secret（即 AppSecret）。</li>
+    </ul>
+    <div class="doc-note">要发<strong>单聊</strong>，应用需开通相应的 OTO（单聊）权限并完成发布；否则会报 <code>chatbotId.notAllow.sendOTO</code>。要发<strong>群聊</strong>，需把机器人装进目标群：群设置 → 智能群助手 → 添加机器人。</div>
+
+    <h2>2. 在 notify-hub 里新增通道</h2>
+    <ol>
+      <li>进入 <strong>渠道平台 → 钉钉机器人 → 新增通道</strong>。</li>
+      <li>填通道名称，可选所属分组。</li>
+      <li>选择<strong>接收方式</strong>：单聊填 userId（staffId），群聊填 openConversationId。</li>
+      <li>填 AppKey / AppSecret（扫码创建时已回填）；点「检测凭证」验证。</li>
+      <li>目标 ID 可手填，也可点「自动发现」：把机器人加进目标群后，在群里 <code>@机器人</code> 随便发一句，页面会捡回群 ID 与群名并自动填入，最多等 150 秒。</li>
+      <li>选消息格式（Markdown / 纯文本），确认本地速率不超过 20 条/分。</li>
+      <li>点「保存并测试」。</li>
+    </ol>
+
+    <h2>3. 字段说明</h2>
+    <table>
+      <thead><tr><th style="width:24%">字段</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>接收方式</td><td><code>user</code> 单聊（目标 ID 填 userId）/ <code>group</code> 群聊（填 openConversationId）。默认单聊。</td></tr>
+        <tr><td>AppKey</td><td>钉钉开放后台「凭证与基础信息」里的 Client ID。</td></tr>
+        <tr><td>AppSecret</td><td>Client Secret；不回填明文，留空表示不修改。</td></tr>
+        <tr><td>RobotCode</td><td>机器人编码，缺省与 AppKey 相同。只有在应用后台「消息推送」里另建了「应用机器人」时才需要单独填。</td></tr>
+        <tr><td>目标 ID</td><td>userId（通讯录 → 成员详情）或 openConversationId（自动发现 / 群扩展事件）。</td></tr>
+        <tr><td>消息格式</td><td>Markdown 的首屏标题取 <code>title</code>；未传 title 时取正文首行前 20 字。</td></tr>
+        <tr><td>单次超时 / 本地令牌桶速率</td><td>超时 0 沿用全局设置；速率默认 20 条/分，只能调低。</td></tr>
+      </tbody>
+    </table>
+
+    <h2>4. 验证与排错</h2>
+    <table>
+      <thead><tr><th style="width:30%">错误 / 现象</th><th>处理</th></tr></thead>
+      <tbody>
+        <tr><td><code>invalid.openConversationId</code></td><td>群 ID 不对，或机器人没装进该群；用「自动发现」重新取。</td></tr>
+        <tr><td><code>staffId.notExisted</code></td><td>userId 不存在或不在应用可见范围内；检查通讯录成员与应用可见范围。</td></tr>
+        <tr><td><code>chatbotId.notAllow.sendOTO</code> / <code>robot.oto.notExist</code></td><td>单聊权限未开通或应用未发布；到开放平台开通 OTO 并发布版本。</td></tr>
+        <tr><td><code>send.too.fast</code> / <code>too.many.group</code></td><td>平台限流；降低本地速率，引擎按返回提示退避重试。</td></tr>
+        <tr><td>凭据相关错误</td><td>AppKey / AppSecret 不正确，或 accessToken 已作废；核对凭证重新保存，引擎会自动清缓存重试一次。</td></tr>
+        <tr><td>消息被截断</td><td>超过 3500 字符；投递日志会标记「已截断」，可拆成多条发送。</td></tr>
+      </tbody>
+    </table>
+
+    <div class="doc-foot">上一篇：<a href="/docs/platforms/telegram.html">Telegram</a> · 下一篇：<a href="/docs/platforms/feishu_bot.html">飞书 Bot</a></div>
+  </main>
+</div>
+<script src="/docs/docs.js"></script>
+</body>
+</html>

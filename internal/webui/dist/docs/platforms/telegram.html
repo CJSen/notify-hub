@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>接入 Telegram · notify-hub 文档</title>
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/docs/docs.css">
+</head>
+<body class="doc">
+<header class="doc-top">
+  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg>返回控制台</a>
+  <span class="brand">notify-hub 文档</span>
+  <span class="sp"></span>
+  <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">GitHub ↗</a>
+</header>
+<div class="doc-shell">
+  <aside class="doc-side"><div id="doc-nav"></div></aside>
+  <main class="doc-main">
+    <span class="doc-tag">渠道平台 · telegram_bot</span>
+    <h1>接入 Telegram</h1>
+    <p class="doc-lead">用 Telegram 官方 Bot API 发送通知，支持私聊、群组、频道与群组话题（Topic）。</p>
+
+    <h2>能力概览</h2>
+    <table>
+      <thead><tr><th>项目</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>投递方向</td><td>主动推送；接收消息仅用于「获取 chat_id」的引导，不触发 AI 或自动回复</td></tr>
+        <tr><td>消息格式</td><td>纯文本；<code>title</code> 拼在正文首行，<code>link</code> 追加末尾；默认关闭链接预览</td></tr>
+        <tr><td>单条上限</td><td>4096 字符，超出自动截断</td></tr>
+        <tr><td>本地限流</td><td>18 条/分/会话（平台约 20，留重试余量）</td></tr>
+        <tr><td>凭据</td><td><code>bot_token</code>，AES-256-GCM 加密存储，保存后不可回读</td></tr>
+      </tbody>
+    </table>
+
+    <h2>1. 创建机器人</h2>
+    <ol>
+      <li>在 Telegram 搜索 <code>@BotFather</code>，发送 <code>/newbot</code>，按提示填写机器人名称与用户名。</li>
+      <li>创建成功后保存 BotFather 给出的 token，形如 <code>123456789:AA...</code>。</li>
+      <li>私聊场景：对方需先给机器人发过消息。群 / 频道场景：把机器人拉进去，并在群里发一条消息（用于发现会话）。</li>
+    </ol>
+    <div class="doc-note info">如果机器人设置过 webhook，Telegram 不再允许通过 <code>getUpdates</code> 拉取更新，「获取」列表会为空；手动填 <code>chat_id</code> 不影响发送。</div>
+
+    <h2>2. 在 notify-hub 里新增通道</h2>
+    <ol>
+      <li>进入 <strong>渠道平台 → Telegram → 新增通道</strong>。</li>
+      <li>填 Bot Token，点「检测」确认返回机器人用户名。</li>
+      <li>填 <code>chat_id</code>，或点「获取」从最近会话里挑：
+        <ul>
+          <li>私聊：对方 user id（纯数字、正数，如 <code>777888</code>）</li>
+          <li>群 / 超级群：负数 id，如 <code>-1001234567890</code></li>
+          <li>公开频道：可用 <code>@channelusername</code></li>
+        </ul>
+      </li>
+      <li>可选填<strong>话题 ID</strong>：群组开启 Topics 时填 <code>message_thread_id</code>，留空发到主话题。</li>
+      <li>「关闭链接预览」默认开启，避免通知里的链接展开成大卡片。</li>
+      <li>点「保存并测试」，或先点「试发一条」用当前表单直接验证。</li>
+    </ol>
+
+    <h2>3. 字段说明</h2>
+    <table>
+      <thead><tr><th style="width:24%">字段</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>通道名称</td><td>调用时的 <code>target</code>；与分组名共用命名空间，全局唯一。</td></tr>
+        <tr><td>所属分组</td><td>可多选，用于一次调用扇出到多个通道。</td></tr>
+        <tr><td>Bot Token</td><td>BotFather 给出的 token；形态为 <code>&lt;数字&gt;:&lt;密钥&gt;</code>，编辑时留空表示不修改。</td></tr>
+        <tr><td>chat_id</td><td>数字 id（群 / 频道为负数）或 <code>@channelusername</code>。</td></tr>
+        <tr><td>话题 ID</td><td>可选，正整数；只对该群组的对应话题生效。</td></tr>
+        <tr><td>关闭链接预览</td><td>默认勾选；关闭后消息里的链接不会展开。</td></tr>
+        <tr><td>单次超时 / 本地令牌桶速率</td><td>超时留空或 0 沿用全局设置；速率默认 18 条/分，只能调低。</td></tr>
+      </tbody>
+    </table>
+
+    <h2>4. 验证与排错</h2>
+    <table>
+      <thead><tr><th style="width:30%">现象</th><th>处理</th></tr></thead>
+      <tbody>
+        <tr><td>检测报 token 形态不正确</td><td>token 应形如 <code>123456789:AA...</code>，冒号前是数字，后半段至少 20 位；重新向 BotFather 索取。</td></tr>
+        <tr><td><code>chat not found</code> / <code>peer_id_invalid</code></td><td>chat_id 填错，或机器人还没进群 / 已被移除；重新「获取」或手动核对。</td></tr>
+        <tr><td><code>bot was blocked</code> / <code>bot is not a member</code></td><td>对方拉黑了机器人，或机器人不在群里；重新邀请。</td></tr>
+        <tr><td><code>not enough rights</code></td><td>机器人在群里没有发消息权限，提升权限后再试。</td></tr>
+        <tr><td>429 / 请求过多</td><td>平台按会话限流；降低本地速率，引擎会按响应退避重试。</td></tr>
+        <tr><td>「获取」列表为空</td><td>先在 Telegram 给机器人发一句话再点「刷新列表」；若设过 webhook，改为手填 chat_id。</td></tr>
+      </tbody>
+    </table>
+    <p>投递结果、截断标记与上游原始错误可在控制台 <strong>投递日志</strong> 里查看，并支持原消息重发。</p>
+
+    <div class="doc-foot">上一篇：<a href="/docs/platforms/qq.html">QQ 机器人</a> · 下一篇：<a href="/docs/platforms/dingtalk.html">钉钉</a></div>
+  </main>
+</div>
+<script src="/docs/docs.js"></script>
+</body>
+</html>

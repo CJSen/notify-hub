@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>notify-hub 文档</title>
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/docs/docs.css">
+</head>
+<body class="doc">
+<header class="doc-top">
+  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg>返回控制台</a>
+  <span class="brand">notify-hub 文档</span>
+  <span class="sp"></span>
+  <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">GitHub ↗</a>
+</header>
+<div class="doc-shell">
+  <aside class="doc-side"><div id="doc-nav"></div></aside>
+  <main class="doc-main">
+    <span class="doc-tag">单二进制 · SQLite · 内嵌 WebUI</span>
+    <h1>notify-hub 文档</h1>
+    <p class="doc-lead">一个 HTTP 接口，把通知扇出到所有渠道。这里收录各渠道的接入步骤、配置字段与排错方法。</p>
+
+    <h2>30 秒起步</h2>
+    <ol>
+      <li>启动 <code>./notify-hub serve</code>，打开 <code>http://localhost:8080</code>，用首次启动打印的初始化令牌设置管理员密码。</li>
+      <li>在控制台 <strong>通道</strong> 页点「新增通道」，选一个平台，按该平台文档创建凭据并填入表单。</li>
+      <li>用页面里的「试发一条」确认投递成功；再把通道加进分组，调用方只用传组名。</li>
+    </ol>
+    <div class="doc-note info">API 请求与响应字段（<code>target</code> / <code>title</code> / <code>content</code> / <code>link</code> / <code>wait</code>）、错误码与健康状态口径，见控制台侧栏的「接入指南」页面。</div>
+
+    <h2>先理解三个概念</h2>
+    <table>
+      <thead><tr><th style="width:18%">概念</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td><strong>通道</strong></td><td>一个接收目标：某个群里的一个机器人、某个人的私聊、一个邮箱收件组。通道名与分组名共用命名空间，全局唯一且不区分大小写。</td></tr>
+        <tr><td><strong>分组</strong></td><td>多个通道的组成一组。调用时 <code>target</code> 传组名，组内启用通道并发投递；全部失败才触发兜底通道。</td></tr>
+        <tr><td><strong>调用 Token</strong></td><td>全局唯一，放在 <code>Authorization: Bearer &lt;token&gt;</code> 头里。密钥字段在 WebUI 加密存储，保存后不可回读，编辑时留空表示不修改。</td></tr>
+      </tbody>
+    </table>
+
+    <h2>渠道平台</h2>
+    <p>每个渠道页右上角「新增通道」按钮打开的表单里，也带对应文档入口。</p>
+    <div class="doc-grid">
+      <a class="doc-card" href="/docs/platforms/qq.html"><b>QQ 机器人</b><span>扫码创建机器人，按 openid 发群聊 / 单聊。</span></a>
+      <a class="doc-card" href="/docs/platforms/telegram.html"><b>Telegram</b><span>Bot Token + chat_id，支持话题与频道。</span></a>
+      <a class="doc-card" href="/docs/platforms/dingtalk.html"><b>钉钉</b><span>企业内部应用机器人：userId 单聊 / openConversationId 群聊。</span></a>
+      <a class="doc-card" href="/docs/platforms/feishu_bot.html"><b>飞书 Bot</b><span>企业自建应用：扫码建应用，open_id / 邮箱 / 群 chat_id。</span></a>
+      <a class="doc-card" href="/docs/platforms/discord.html"><b>Discord</b><span>Bot Token 发频道或 DM，默认屏蔽 @everyone。</span></a>
+      <a class="doc-card" href="/docs/platforms/slack.html"><b>Slack</b><span>机器人 Token 或 Incoming Webhook，两种投递方式。</span></a>
+      <a class="doc-card" href="/docs/platforms/email_smtp.html"><b>邮箱 SMTP</b><span>任意 SMTP 服务器，STARTTLS / SSL / 明文。</span></a>
+      <a class="doc-card" href="/docs/platforms/provider_demo.html"><b>示例渠道</b><span>把消息 POST 到任意 HTTP 端点，插件开发模板。</span></a>
+    </div>
+
+    <h2>统一投递行为</h2>
+    <table>
+      <thead><tr><th style="width:24%">行为</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>消息结构</td><td><code>title</code> 拼在正文首行（邮件作为 Subject）；<code>link</code> 追加在正文末尾。各平台按自身渲染规则处理，纯文本不做标记解析。</td></tr>
+        <tr><td>长度</td><td>超出渠道上限自动截断，并在投递日志标记「已截断」；截断优先保住末尾链接。</td></tr>
+        <tr><td>限流</td><td>本地令牌桶按目标分桶，默认速率见各平台文档；表单里的「本地令牌桶速率」只能调低。</td></tr>
+        <tr><td>状态</td><td>正常 = 最近一次投递成功；异常 = 最近一次因配置或参数失败；未激活 = 从未成功。失败原因见「投递日志」。</td></tr>
+        <tr><td>密钥</td><td><code>app_secret</code> / <code>bot_token</code> / <code>password</code> 等字段 AES-256-GCM 加密落库，页面不回读明文，审计日志打码。</td></tr>
+      </tbody>
+    </table>
+
+    <div class="doc-foot">文档随二进制内嵌，离线可用。源码与问题反馈：<a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">github.com/CJSen/notify-hub</a></div>
+  </main>
+</div>
+<script src="/docs/docs.js"></script>
+</body>
+</html>
