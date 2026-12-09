@@ -107,15 +107,16 @@ function typeBadge(t, small = false) {
 }
 function providerForChannel(c) { return (state.providers || []).find((p) => p.channel_type === c.type && p.admin_ui); }
 
-// 渠道平台图标完全由插件自带：从 <admin_url>/icon.svg 取图形，解析成自包含的内联 <svg> 直接插入 DOM，
-// 不使用 sprite / <use>，主控也不维护任何平台→图标映射。插件未提供或加载失败时回退通用插头图标。
+// 渠道平台图标完全由插件自带：从 <admin_url>/<name>.svg 取图形（文件名与插件名一致），
+// 解析成自包含的内联 <svg> 直接插入 DOM，不使用 sprite / <use>，主控也不维护任何平台→图标映射。
+// 插件未提供或加载失败时回退通用插头图标；文件名不符由 go test 的命名校验兜住。
 const PROVIDER_ICON_CACHE = Object.create(null); // name -> 内联 svg 字符串 | null（null 表示已尝试且无图标）
 
 function providerIcon(p) {
   return PROVIDER_ICON_CACHE[p.name] || icon('i-plug');
 }
 
-// 把插件 icon.svg 转成独立可渲染的内联 svg：兼容「整图 svg」与「symbol 容器」两种写法。
+// 把插件 <name>.svg 转成独立可渲染的内联 svg：兼容「整图 svg」与「symbol 容器」两种写法。
 // 复制容器上的表现属性（fill/stroke 等）到宿主 svg，否则 symbol 内的继承样式会丢；
 // 同时剔除脚本节点与事件属性，避免插件页面往主控注入可执行内容。
 function inlineSvgFrom(text, cls = '') {
@@ -156,7 +157,7 @@ async function loadProviderIcons() {
   const provs = (state.providers || []).filter((p) => p.admin_ui && p.admin_url);
   await Promise.all(provs.map(async (p) => {
     try {
-      const url = p.admin_url.replace(/\/$/, '') + '/icon.svg';
+      const url = p.admin_url.replace(/\/$/, '') + '/' + encodeURIComponent(p.name) + '.svg';
       const res = await fetch(url, { credentials: 'same-origin' });
       PROVIDER_ICON_CACHE[p.name] = res.ok ? inlineSvgFrom(await res.text()) : null;
     } catch (_) { PROVIDER_ICON_CACHE[p.name] = null; /* 插件无图标或加载失败：保持回退 */ }
@@ -358,7 +359,7 @@ function renderShell() {
       <div class="sb-foot">
         <div class="sb-links">
           <a href="/docs/index.html" target="_blank" rel="noopener">${icon('i-book')}${$t('文档')}</a>
-          <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">${icon('i-globe')}GitHub</a>
+          <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">${icon('i-github')}GitHub</a>
         </div>
         <div class="sb-health"><span class="dot dot--ok dot--pulse" id="health-dot"></span><span id="health-text">${$t('服务正常')}</span></div>
         <div class="sb-user"><span class="avatar">${$t('管')}</span>

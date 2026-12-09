@@ -94,6 +94,29 @@ func TestRegisterGenMatchesMeta(t *testing.T) {
 	}
 }
 
+// TestPluginIconNamedAfterProvider 保证每个带管理页的插件都有 webui/<name>.svg。
+//
+// 控制台按「插件名 → <name>.svg」拉取图标（见 internal/webui/dist/app.js 的 loadProviderIcons），
+// 文件名或目录一旦对不上，图标就静默退化成通用插头图标且没有任何报错——这条测试就是那个兜底。
+func TestPluginIconNamedAfterProvider(t *testing.T) {
+	metas := scanPluginMeta(t)
+	for name := range metas {
+		webuiDir := filepath.Join(name, "webui")
+		if _, err := os.Stat(filepath.Join(webuiDir, "index.html")); err != nil {
+			continue // 没有独立管理页面，控制台本来就拉不到图标
+		}
+		iconPath := filepath.Join(webuiDir, name+".svg")
+		raw, err := os.ReadFile(iconPath)
+		if err != nil {
+			t.Errorf("%s: 缺少 %s（图标文件名必须与插件名一致）: %v", name, iconPath, err)
+			continue
+		}
+		if len(strings.TrimSpace(string(raw))) == 0 {
+			t.Errorf("%s: %s 是空文件", name, iconPath)
+		}
+	}
+}
+
 func keysOf[V any](m map[string]V) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {

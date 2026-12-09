@@ -34,6 +34,3 @@ func RegisterAll(reg *registry.Registry, env *contract.Env) error {
 	}
 	return nil
 }
-
-// 以下插件在 meta.json 中标记 generate=false，未注册：
-//   provider_demo	示例渠道
