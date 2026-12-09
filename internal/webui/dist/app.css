@@ -401,6 +401,10 @@ svg{display:block}
   font-size:11px;font-weight:650;letter-spacing:-.02em;border:1px solid var(--line-2);
 }
 .tbadge--sm{width:22px;height:22px;border-radius:6px;font-size:9.5px}
+/* 徽标内嵌插件图标（各插件 webui/<name>.svg，运行时内联）：图标撑满方形徽标留 4px 内边距 */
+.tbadge--icon{background:var(--surface);border-color:var(--line-2);color:var(--ink-3)}
+.tbadge--icon > .i{width:20px;height:20px}
+.tbadge--sm.tbadge--icon > .i{width:15px;height:15px}
 .tbadge--wechat{background:#E9F7EE;color:#0B6B3A;border-color:var(--ok-line)}
 .tbadge--qq{background:#EAF4FD;color:#0B5A8C;border-color:#D6E9F8}
 

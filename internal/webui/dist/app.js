@@ -100,10 +100,21 @@ function fmtNum(n) { return Number(n || 0).toLocaleString(NH_LOCALE()); }
 // 展示名已由后端按 ?lang= 本地化（翻译在插件 meta.json 的 i18n 块里），这里直接渲染。
 function providerOfType(t) { return (state.providers || []).find((p) => p.channel_type === t); }
 function typeLabel(t) { const p = providerOfType(t); return p ? p.display_name : t; }
+// 平台徽标：插件图标已内联好（providerIcon 在 boot 阶段拉取）就直接用图标，
+// 图标缺失时退回平台简称文字，保证任何插件都能渲染出可辨识的标识。
+function providerBadge(p) {
+  const ic = PROVIDER_ICON_CACHE[p.name];
+  if (ic) return `<span class="tbadge tbadge--icon" title="${esc(p.display_name || p.name)}">${ic}</span>`;
+  return `<span class="tbadge">${esc(p.short_name || p.display_name || p.name)}</span>`;
+}
+
 function typeBadge(t, small = false) {
   const p = providerOfType(t);
+  const cls = `tbadge${small ? ' tbadge--sm' : ''}`;
+  const ic = p && PROVIDER_ICON_CACHE[p.name];
+  if (ic) return `<span class="${cls} tbadge--icon" title="${esc(p.display_name || p.name)}">${ic}</span>`;
   const label = p ? p.short_name || p.display_name || p.name : String(t).slice(0, 2);
-  return `<span class="tbadge ${small ? 'tbadge--sm' : ''}">${esc(label)}</span>`;
+  return `<span class="${cls}">${esc(label)}</span>`;
 }
 function providerForChannel(c) { return (state.providers || []).find((p) => p.channel_type === c.type && p.admin_ui); }
 
@@ -839,7 +850,7 @@ function openProviderPicker() {
     return;
   }
   $('#prov-pick').innerHTML = provs.map((p) => `<button class="prov-card" data-prov="${esc(p.name)}">
-    <span class="tbadge">${esc(p.short_name || p.display_name)}</span>
+    ${providerBadge(p)}
     <span class="prov-card-b"><b>${esc(p.display_name)}</b><span>${esc(p.description || '')}</span></span>
     ${icon('i-chev')}
   </button>`).join('');
