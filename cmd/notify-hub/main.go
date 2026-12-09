@@ -331,7 +331,10 @@ func runServe(args []string) {
 	mux := http.NewServeMux()
 	mux.Handle("/admin/api/", adminSrv.Handler())
 	// 各 Provider 的独立管理页面（资源来自插件内嵌的 webui/）。
-	mux.Handle(admin.ProviderUIPrefix, adminSrv.ProviderUIHandler())
+	// 静态页面不能靠前端跳登录挡人，统一走服务端会话校验。
+	mux.Handle(admin.ProviderUIPrefix, adminSrv.PageGuard(adminSrv.ProviderUIHandler()))
+	// 内嵌文档站同样是纯静态页面，未登录直接重定向回控制台登录页。
+	mux.Handle(webui.DocsPrefix, adminSrv.PageGuard(webui.DocsHandler()))
 	// 对外 JSON API 独占 /api/ 命名空间（含其自身的 JSON 404）。
 	mux.Handle("/api/", apiSrv.Handler())
 	mux.Handle("/healthz", apiSrv.Handler())

@@ -378,7 +378,20 @@ function renderShell() {
   </div>`;
   bindNavDrawer();
   $('#logout').addEventListener('click', async () => {
-    try { await api('/logout', { method: 'POST' }); } catch (_) {}
+    const btn = $('#logout');
+    if (btn) btn.disabled = true;
+    let why = '';
+    try { await api('/logout', { method: 'POST' }); } catch (e) { why = e.message; }
+    // 以服务端会话状态为准：登出请求失败时不能假装已退出，
+    // 否则只会显示登录页，刷新后又会带着活会话回到控制台。
+    try {
+      const r = await fetch('/admin/api/me', { credentials: 'same-origin' });
+      if (r.ok) {
+        if (btn) btn.disabled = false;
+        toast(why ? $t('退出失败：{msg}', { msg: why }) : $t('退出失败，会话仍然有效'), 'err');
+        return;
+      }
+    } catch (_) { /* 网络异常时按已退出处理，下次请求会再校验一次 */ }
     state.me = null;
     renderLogin();
   });

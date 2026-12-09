@@ -156,10 +156,25 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request, sess store.Session) {
 	_ = s.st.DeleteSession(r.Context(), sess.ID)
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-	http.SetCookie(w, &http.Cookie{Name: csrfCookie, Value: "", Path: "/", MaxAge: -1, SameSite: http.SameSiteLaxMode})
+	s.clearSessionCookies(w)
 	s.audit(r.Context(), "webui", "logout", "session", sess.ID, "", "", r)
 	s.ok(w, map[string]any{"ok": true})
+}
+
+// clearSessionCookies 下发删除指令。
+// 登录时 Secure 取决于当时是否 HTTPS，这里无法确定浏览器手里那份带不带 Secure，
+// 因此带与不带 Secure 各发一次，保证两种情况都能删掉；
+// 只发一种的话，属性不匹配的 cookie 会留在浏览器里，表现为「退出后刷新又进去了」。
+func (s *Server) clearSessionCookies(w http.ResponseWriter) {
+	for _, name := range []string{sessionCookie, csrfCookie} {
+		for _, secure := range []bool{false, true} {
+			http.SetCookie(w, &http.Cookie{
+				Name: name, Value: "", Path: "/", MaxAge: -1,
+				HttpOnly: name == sessionCookie,
+				SameSite: http.SameSiteLaxMode, Secure: secure,
+			})
+		}
+	}
 }
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request, sess store.Session) {
@@ -213,8 +228,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request, _ 
 		return
 	}
 	_ = s.st.DeleteAllSessions(r.Context())
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-	http.SetCookie(w, &http.Cookie{Name: csrfCookie, Value: "", Path: "/", MaxAge: -1, SameSite: http.SameSiteLaxMode})
+	s.clearSessionCookies(w)
 	s.audit(r.Context(), "webui", "password.change", "setting", "webui_password_hash", "", "", r)
 	s.ok(w, map[string]any{"relogin": true})
 }

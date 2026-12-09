@@ -101,6 +101,8 @@
     '管理员': 'Admin',
     '单用户实例': 'Single-user instance',
     '退出登录': 'Sign out',
+    '退出失败：{msg}': 'Sign out failed: {msg}',
+    '退出失败，会话仍然有效': 'Sign out failed, the session is still active',
     '打开导航': 'Open navigation',
     '关闭导航': 'Close navigation',
     '{d} 天 {h} 小时': '{d}d {h}h',

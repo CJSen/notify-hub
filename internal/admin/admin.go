@@ -17,6 +17,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"sort"
@@ -101,7 +102,8 @@ func (s *Server) routes() {
 	s.handle("POST /admin/api/setup", s.handleSetup)
 	s.handle("POST /admin/api/login", s.handleLogin)
 
-	s.handleAuth("POST /admin/api/logout", s.handleLogout)
+	// 登出只校验会话、不校验 CSRF：CSRF 失败会让登出静默失灵，反而留下活会话。
+	s.handleSession("POST /admin/api/logout", s.handleLogout)
 	s.handleAuth("GET /admin/api/me", s.handleMe)
 	s.handleAuth("POST /admin/api/password", s.handleChangePassword)
 	s.handleAuth("GET /admin/api/health", s.handleHealth)
@@ -155,6 +157,14 @@ func (s *Server) handle(pattern string, h http.HandlerFunc) {
 // handleAuth 注册需要会话 + CSRF 的接口。
 func (s *Server) handleAuth(pattern string, h func(http.ResponseWriter, *http.Request, store.Session)) {
 	s.mux.HandleFunc(pattern, s.authed(h))
+	s.registered[pattern] = true
+}
+
+// handleSession 注册只校验会话、不校验 CSRF 的接口。
+// 适用于登出这类幂等操作：伪造登出的后果只是把用户踢下线，
+// 不值得为了防它而在 CSRF 校验失败时把会话留在服务端。
+func (s *Server) handleSession(pattern string, h func(http.ResponseWriter, *http.Request, store.Session)) {
+	s.mux.HandleFunc(pattern, s.guard(h, false))
 	s.registered[pattern] = true
 }
 
@@ -398,13 +408,18 @@ func (s *Server) recoverMW(next http.Handler) http.Handler {
 
 // authed 做会话校验 + CSRF 校验（BR-10-08）。
 func (s *Server) authed(h func(http.ResponseWriter, *http.Request, store.Session)) http.HandlerFunc {
+	return s.guard(h, true)
+}
+
+// guard 组装会话校验，needCSRF 决定是否额外校验 CSRF（仅对非 GET 生效）。
+func (s *Server) guard(h func(http.ResponseWriter, *http.Request, store.Session), needCSRF bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		sess, ok := s.currentSession(w, r)
 		if !ok {
 			s.fail(w, http.StatusUnauthorized, "登录已失效，请重新登录")
 			return
 		}
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if needCSRF && r.Method != http.MethodGet && r.Method != http.MethodHead {
 			if !s.checkCSRF(r) {
 				s.fail(w, http.StatusForbidden, "CSRF 校验失败，请刷新页面重试")
 				return
@@ -412,6 +427,20 @@ func (s *Server) authed(h func(http.ResponseWriter, *http.Request, store.Session
 		}
 		h(w, r, sess)
 	}
+}
+
+// PageGuard 给静态页面（文档站、插件管理页）套登录校验。
+// 这些页面是纯静态 HTML，自身无法跳登录页；不校验就等于把页面白送出去。
+// 未登录时重定向到控制台根路径，前端会渲染登录页。
+func (s *Server) PageGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := s.currentSession(w, r); !ok {
+			w.Header().Set("Cache-Control", "no-store")
+			http.Redirect(w, r, "/", http.StatusFound)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) currentSession(w http.ResponseWriter, r *http.Request) (store.Session, bool) {
@@ -440,13 +469,42 @@ func (s *Server) checkCSRF(r *http.Request) bool {
 	if h == "" || subtle.ConstantTimeCompare([]byte(h), []byte(c.Value)) != 1 {
 		return false
 	}
-	// 同源校验（有 Origin 时）
-	if origin := r.Header.Get("Origin"); origin != "" {
-		if !strings.HasSuffix(origin, "://"+r.Host) {
-			return false
+	return s.sameOrigin(r)
+}
+
+// sameOrigin 校验 Origin 与本次请求的主机同站：只比主机名，忽略 scheme 与端口。
+// 不能用全串后缀比对：反向代理（隧道、内网转发）常改写 Host 或补上端口，
+// 那样会把自己的请求判成跨站，而 GET 不校验 CSRF 所以只表现为「登出等写操作莫名 403」。
+// cookie 本身不按端口隔离，忽略端口不会放宽实际边界。
+func (s *Server) sameOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true // 非浏览器客户端（curl、脚本）不带 Origin
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	host := r.Host
+	if s.trustProxyEnabled() {
+		if xh := r.Header.Get("X-Forwarded-Host"); xh != "" {
+			if i := strings.IndexByte(xh, ','); i >= 0 {
+				xh = xh[:i]
+			}
+			if v := strings.TrimSpace(xh); v != "" {
+				host = v
+			}
 		}
 	}
-	return true
+	return strings.EqualFold(hostOnly(u.Host), hostOnly(host))
+}
+
+// hostOnly 去掉主机名的端口部分（含 IPv6 的 [::1]:8080 写法）。
+func hostOnly(h string) string {
+	if host, _, err := net.SplitHostPort(h); err == nil {
+		return host
+	}
+	return h
 }
 
 func (s *Server) newSession(w http.ResponseWriter, r *http.Request) (store.Session, error) {
@@ -496,8 +554,10 @@ func (s *Server) clientIP(r *http.Request) string {
 
 // trustProxyEnabled 以 settings 为唯一事实源（热加载），构造参数只作快照未就绪时的兜底。
 func (s *Server) trustProxyEnabled() bool {
-	if snap := s.eng.Snapshot(); snap != nil {
-		return snap.Settings.TrustProxy
+	if s.eng != nil {
+		if snap := s.eng.Snapshot(); snap != nil {
+			return snap.Settings.TrustProxy
+		}
 	}
 	return s.trustFwd
 }

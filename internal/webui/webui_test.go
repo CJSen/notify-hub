@@ -7,8 +7,9 @@ import (
 	"testing"
 )
 
-func TestHandlerServesEmbeddedDocs(t *testing.T) {
-	h := Handler()
+// 文档站是独立的处理器（由挂载方加登录校验），这里只验证文件能正确吐出。
+func TestDocsHandlerServesEmbeddedDocs(t *testing.T) {
+	h := DocsHandler()
 	cases := []struct {
 		path string
 		want string
@@ -70,11 +71,35 @@ func TestHandlerServesEmbeddedDocs(t *testing.T) {
 			}
 		})
 	}
+}
 
-	// 未匹配路径照旧回落到控制台首页。
-	rr = httptest.NewRecorder()
-	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/admin/providers/qq/", nil))
-	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "<div id=\"root\">") {
-		t.Fatalf("SPA fallback = %d, body head %q", rr.Code, rr.Body.String()[:80])
+// 文档站缺页必须 404：回落到控制台首页会让 /docs 变成第二个 SPA 入口。
+func TestDocsHandlerMissingPageIs404(t *testing.T) {
+	h := DocsHandler()
+	for _, p := range []string{"/docs/nope.html", "/docs/platforms/nope.html", "/docs/../index.html", "/"} {
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, p, nil))
+		if rr.Code != http.StatusNotFound {
+			t.Fatalf("%s = %d, want 404", p, rr.Code)
+		}
+	}
+}
+
+// 控制台处理器不再直接暴露文档：文档走 DocsHandler，加不加登录校验由挂载方决定。
+func TestHandlerFallbackToSPA(t *testing.T) {
+	h := Handler()
+	for _, p := range []string{"/", "/channels", "/admin/providers/qq/", "/docs/platforms/qq.html"} {
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, p, nil))
+		if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "<div id=\"root\">") {
+			t.Fatalf("%s 未回落到控制台入口: %d", p, rr.Code)
+		}
+	}
+
+	// 静态资源仍按内嵌文件直出。
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/assets/app.js", nil))
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "admin/api") {
+		t.Fatalf("/assets/app.js = %d", rr.Code)
 	}
 }
