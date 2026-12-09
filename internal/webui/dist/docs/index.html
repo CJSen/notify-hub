@@ -7,16 +7,18 @@
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/docs/docs.css">
 </head>
-<body class="doc">
+<body class="doc" data-title-en="notify-hub Docs">
 <header class="doc-top">
-  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg>返回控制台</a>
-  <span class="brand">notify-hub 文档</span>
+  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg><span data-i18n="返回控制台">返回控制台</span></a>
+  <span class="brand" data-i18n="notify-hub 文档">notify-hub 文档</span>
   <span class="sp"></span>
+  <div id="doc-lang"></div>
   <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">GitHub ↗</a>
 </header>
 <div class="doc-shell">
   <aside class="doc-side"><div id="doc-nav"></div></aside>
   <main class="doc-main">
+    <section data-doc-lang="zh">
     <span class="doc-tag">单二进制 · SQLite · 内嵌 WebUI</span>
     <h1>notify-hub 文档</h1>
     <p class="doc-lead">一个 HTTP 接口，把通知扇出到所有渠道。这里收录各渠道的接入步骤、配置字段与排错方法。</p>
@@ -65,8 +67,61 @@
     </table>
 
     <div class="doc-foot">文档随二进制内嵌，离线可用。源码与问题反馈：<a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">github.com/CJSen/notify-hub</a></div>
+    </section>
+    <section data-doc-lang="en" hidden>
+      <span class="doc-tag">Single binary · SQLite · embedded WebUI</span>
+      <h1>notify-hub Docs</h1>
+      <p class="doc-lead">One HTTP endpoint fans notifications out to every channel. Platform setup steps, config fields and troubleshooting live here.</p>
+
+      <h2>Get started in 30 seconds</h2>
+      <ol>
+        <li>Run <code>./notify-hub serve</code>, open <code>http://localhost:8080</code>, and use the setup token printed at startup to set the admin password.</li>
+        <li>Open <strong>Channels</strong> → <strong>New channel</strong>, pick a platform, create its credentials as described in that platform's docs, and fill in the form.</li>
+        <li>Use <strong>Send test</strong> to confirm delivery; then add the channel to a group so callers only pass the group name.</li>
+      </ol>
+      <div class="doc-note info">API request / response fields (<code>target</code> / <code>title</code> / <code>content</code> / <code>link</code> / <code>wait</code>), error codes and health definitions live in <strong>Integration guide</strong> in the sidebar.</div>
+
+      <h2>Three concepts to know first</h2>
+      <table>
+        <thead><tr><th style="width:18%">Concept</th><th>What it means</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Channel</strong></td><td>One delivery target: a bot in a group, a person's DM, an email recipient list. Channel and group names share one namespace; globally unique, case-insensitive.</td></tr>
+          <tr><td><strong>Group</strong></td><td>A bundle of channels. Callers pass the group name in <code>target</code>; enabled members deliver in parallel. The fallback fires only when every member fails.</td></tr>
+          <tr><td><strong>API token</strong></td><td>One global token, sent as <code>Authorization: Bearer &lt;token&gt;</code>. Secrets are encrypted at rest and never read back; leaving a field blank keeps the stored value.</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Platforms</h2>
+      <p>Every platform page also links its doc from the channel form opened by <strong>New channel</strong>.</p>
+      <div class="doc-grid">
+        <a class="doc-card" href="/docs/platforms/qq.html"><b>QQ Bot</b><span>Create a bot by QR code; deliver to groups or DMs by openid.</span></a>
+        <a class="doc-card" href="/docs/platforms/telegram.html"><b>Telegram</b><span>Bot Token + chat_id, with topics and channels.</span></a>
+        <a class="doc-card" href="/docs/platforms/dingtalk.html"><b>DingTalk</b><span>Internal app bot: userId for DM, openConversationId for groups.</span></a>
+        <a class="doc-card" href="/docs/platforms/feishu_bot.html"><b>Feishu Bot</b><span>Self-built app: QR setup, open_id / email / group chat_id.</span></a>
+        <a class="doc-card" href="/docs/platforms/discord.html"><b>Discord</b><span>Bot Token to a channel or DM; @everyone blocked by default.</span></a>
+        <a class="doc-card" href="/docs/platforms/slack.html"><b>Slack</b><span>Bot token or Incoming Webhook — two delivery paths.</span></a>
+        <a class="doc-card" href="/docs/platforms/email_smtp.html"><b>Email (SMTP)</b><span>Any SMTP server, with STARTTLS / SSL / plain.</span></a>
+        <a class="doc-card" href="/docs/platforms/provider_demo.html"><b>Example channel</b><span>POST messages to any HTTP endpoint; a plugin template.</span></a>
+      </div>
+
+      <h2>Shared delivery behaviour</h2>
+      <table>
+        <thead><tr><th style="width:24%">Behaviour</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td>Message shape</td><td><code>title</code> is prepended to the body (Subject for email); <code>link</code> is appended. Each platform renders per its own rules; text is never parsed as markup.</td></tr>
+          <tr><td>Length</td><td>Bodies over the platform limit are truncated and flagged in the delivery log; the trailing link is preserved first.</td></tr>
+          <tr><td>Rate limiting</td><td>Local token buckets are keyed by target. Default rates are in each platform doc; the form value can only lower them.</td></tr>
+          <tr><td>Status</td><td>Healthy = last delivery succeeded; Error = last attempt failed on config or payload; Inactive = never succeeded. See the delivery log for the reason.</td></tr>
+          <tr><td>Secrets</td><td><code>app_secret</code> / <code>bot_token</code> / <code>password</code> are encrypted at rest, never echoed back, and masked in the audit log.</td></tr>
+        </tbody>
+      </table>
+
+      <div class="doc-foot">Docs ship inside the binary and work offline. Source and issues: <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">github.com/CJSen/notify-hub</a></div>
+    </section>
   </main>
 </div>
+<script src="/assets/i18n.js"></script>
+<script src="/docs/i18n.js"></script>
 <script src="/docs/docs.js"></script>
 </body>
 </html>

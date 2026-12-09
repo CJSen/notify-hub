@@ -7,16 +7,18 @@
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/docs/docs.css">
 </head>
-<body class="doc">
+<body class="doc" data-title-en="Example channel | notify-hub Docs">
 <header class="doc-top">
-  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg>返回控制台</a>
-  <span class="brand">notify-hub 文档</span>
+  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg><span data-i18n="返回控制台">返回控制台</span></a>
+  <span class="brand" data-i18n="notify-hub 文档">notify-hub 文档</span>
   <span class="sp"></span>
+  <div id="doc-lang"></div>
   <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">GitHub ↗</a>
 </header>
 <div class="doc-shell">
   <aside class="doc-side"><div id="doc-nav"></div></aside>
   <main class="doc-main">
+    <section data-doc-lang="zh">
     <span class="doc-tag">渠道平台 · provider_demo</span>
     <h1>示例渠道</h1>
     <p class="doc-lead">最小通道模板：把消息以 JSON POST 到任意 HTTP 端点。不依赖第三方平台，适合联调与端到端验证，也是新插件的起点。</p>
@@ -67,8 +69,63 @@
     <p>WebUI 资源放在插件目录的 <code>webui/</code> 下，<code>//go:embed webui</code> 会递归嵌入，新增静态文件无需改路由；页面按 <code>/admin/providers/&lt;name&gt;/</code> 访问。</p>
 
     <div class="doc-foot">上一篇：<a href="/docs/platforms/email_smtp.html">邮箱 SMTP</a> · 下一篇：<a href="/docs/index.html">文档首页</a></div>
+    </section>
+    <section data-doc-lang="en" hidden>
+      <span class="doc-tag">Platform · provider_demo</span>
+      <h1>Example channel</h1>
+      <p class="doc-lead">A minimal channel template: POST messages as JSON to any HTTP endpoint. No third-party platform required — good for integration testing and the starting point for new plugins.</p>
+
+      <h2>At a glance</h2>
+      <table>
+        <thead><tr><th>Item</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td>Direction</td><td>HTTP POST to the configured <code>webhook_url</code></td></tr>
+          <tr><td>Body</td><td><code>{"text": "...", "title": "...", "link": "..."}</code>, Content-Type: application/json</td></tr>
+          <tr><td>Auth</td><td>Optional <code>auth_token</code>; when set, sent as <code>Authorization: Bearer &lt;token&gt;</code></td></tr>
+          <tr><td>Length limit</td><td>2000 characters (the <code>text</code> field); over-long bodies are truncated</td></tr>
+          <tr><td>Local rate limit</td><td>20 msg/min/endpoint</td></tr>
+        </tbody>
+      </table>
+
+      <h2>1. Prepare a receiving endpoint</h2>
+      <p>Any service that accepts JSON POST will do. For a quick local test, one line of Python:</p>
+      <pre><code>python3 -m http.server 9000   # connectivity demo only; use your own POST endpoint for real tests</code></pre>
+      <p>A 2xx response counts as success; 401 / 403 are config errors, 429 / 5xx trigger backoff retries, and other 4xx are non-retryable failures. The first 200 characters of the response body are written to the delivery log for troubleshooting.</p>
+
+      <h2>2. Add the channel in notify-hub</h2>
+      <ol>
+        <li>Go to <strong>Platforms → Example channel → New channel</strong>.</li>
+        <li>Enter a channel name and optionally <code>webhook_url</code> and <code>auth_token</code>.</li>
+        <li>Click <strong>Check</strong> to confirm the endpoint is reachable, then <strong>Save &amp; test</strong>.</li>
+      </ol>
+      <div class="doc-note info">The example channel is disabled by default. It verifies the whole gateway-to-endpoint chain and is not recommended for production notifications.</div>
+
+      <h2>3. Field reference</h2>
+      <table>
+        <thead><tr><th style="width:24%">Field</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td>webhook_url</td><td>Receiver URL; must start with http:// or https://. Treated as a credential and masked in audit logs.</td></tr>
+          <tr><td>auth_token</td><td>Optional Bearer token; blank keeps the existing value.</td></tr>
+          <tr><td>Local bucket rate</td><td>Template default 20 msg/min; can only be lowered.</td></tr>
+          <tr><td>Request timeout</td><td>0 uses the global setting.</td></tr>
+        </tbody>
+      </table>
+
+      <h2>4. Use it to build a new plugin</h2>
+      <ol>
+        <li>Copy <code>internal/provider/provider_demo</code> and rename the directory.</li>
+        <li>Edit <code>meta.json</code> (name / display_name / i18n, etc.) and set <code>generate</code> to <code>true</code>.</li>
+        <li>Define fields and validation in <code>config.go</code>; implement <code>adapter.Sender</code> in <code>sender.go</code>.</li>
+        <li>Run <code>make generate</code> to regenerate the registry, then <code>make build</code>.</li>
+      </ol>
+      <p>WebUI assets live under the plugin's <code>webui/</code> directory; <code>//go:embed webui</code> embeds them recursively, so new static files need no route changes. The page is served at <code>/admin/providers/&lt;name&gt;/</code>.</p>
+
+      <div class="doc-foot">Previous: <a href="/docs/platforms/email_smtp.html">Email (SMTP)</a> · Next: <a href="/docs/index.html">Docs home</a></div>
+    </section>
   </main>
 </div>
+<script src="/assets/i18n.js"></script>
+<script src="/docs/i18n.js"></script>
 <script src="/docs/docs.js"></script>
 </body>
 </html>

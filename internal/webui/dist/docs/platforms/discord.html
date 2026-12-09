@@ -7,16 +7,18 @@
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/docs/docs.css">
 </head>
-<body class="doc">
+<body class="doc" data-title-en="Discord | notify-hub Docs">
 <header class="doc-top">
-  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg>返回控制台</a>
-  <span class="brand">notify-hub 文档</span>
+  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg><span data-i18n="返回控制台">返回控制台</span></a>
+  <span class="brand" data-i18n="notify-hub 文档">notify-hub 文档</span>
   <span class="sp"></span>
+  <div id="doc-lang"></div>
   <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">GitHub ↗</a>
 </header>
 <div class="doc-shell">
   <aside class="doc-side"><div id="doc-nav"></div></aside>
   <main class="doc-main">
+    <section data-doc-lang="zh">
     <span class="doc-tag">渠道平台 · discord_bot</span>
     <h1>接入 Discord</h1>
     <p class="doc-lead">用 Bot Token 把通知投递到服务器频道或私聊（DM）。一个通道 = 一个机器人 + 一个频道。</p>
@@ -79,8 +81,75 @@
     </table>
 
     <div class="doc-foot">上一篇：<a href="/docs/platforms/feishu_bot.html">飞书 Bot</a> · 下一篇：<a href="/docs/platforms/slack.html">Slack</a></div>
+    </section>
+    <section data-doc-lang="en" hidden>
+      <span class="doc-tag">Platform · discord_bot</span>
+      <h1>Connect Discord</h1>
+      <p class="doc-lead">Uses a Bot Token to deliver notifications to a server channel or DM. One channel = one bot + one channel.</p>
+
+      <h2>At a glance</h2>
+      <table>
+        <thead><tr><th>Item</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td>Direction</td><td>Outbound to channels / DMs; incoming messages are ignored</td></tr>
+          <tr><td>Message format</td><td>Plain text; <code>title</code> prepended, <code>link</code> appended</td></tr>
+          <tr><td>Length limit</td><td>2000 characters; over-long bodies are truncated</td></tr>
+          <tr><td>Local rate limit</td><td>45 msg/min/channel (platform allows ~60, leaving room for retries)</td></tr>
+          <tr><td>Credentials</td><td><code>bot_token</code>, encrypted at rest, never read back</td></tr>
+          <tr><td>Mentions</td><td><code>@everyone</code> / <code>@here</code> / role mentions blocked by default</td></tr>
+        </tbody>
+      </table>
+
+      <h2>1. Prepare the bot on Discord</h2>
+      <ol>
+        <li>Open the <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">Discord Developer Portal</a> → <strong>New Application</strong> and give it a name.</li>
+        <li>In <strong>Bot</strong> → <strong>Reset Token</strong> (or Copy Token) to get the Bot Token. Resetting invalidates the old token immediately.</li>
+        <li>In <strong>OAuth2 → URL Generator</strong>: select the <code>bot</code> scope and at least <strong>Send Messages</strong> (add View Channel History if needed). Open the generated URL and invite the bot to your server.</li>
+        <li>Enable <strong>Settings → Advanced → Developer Mode</strong> in Discord, then right-click the target channel → <strong>Copy Channel ID</strong>.</li>
+      </ol>
+      <div class="doc-note">For DMs the recipient must have a conversation with the bot first; use the DM channel id, not a user id.</div>
+
+      <h2>2. Add the channel in notify-hub</h2>
+      <ol>
+        <li>Go to <strong>Platforms → Discord → New channel</strong>.</li>
+        <li>Enter the Bot Token (a pasted <code>Bot xxx</code> is accepted); click <strong>Check</strong> to see the bot identity.</li>
+        <li>Enter the channel id (numeric snowflake), or click <strong>Get</strong> to pick from channels the bot can see.</li>
+        <li>Check <strong>Keep mentions</strong>: off by default, so <code>@everyone</code> in the body does not actually ping anyone.</li>
+        <li>Click <strong>Save &amp; test</strong>; a delivered test message completes setup.</li>
+      </ol>
+
+      <h2>3. Field reference</h2>
+      <table>
+        <thead><tr><th style="width:24%">Field</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td>Channel name</td><td>The <code>target</code> at call time; shares the namespace with group names.</td></tr>
+          <tr><td>Bot Token</td><td>Token from the developer portal's Bot tab; leave blank when editing to keep it.</td></tr>
+          <tr><td>channel_id</td><td>Numeric channel id (right-click copy); for DMs use the DM channel id.</td></tr>
+          <tr><td>Keep mentions</td><td>Off by default; when on, @everyone / @here / role mentions in the body can trigger.</td></tr>
+          <tr><td>Timeout / local bucket rate</td><td>Blank or 0 timeout uses the global setting; rate defaults to 45 msg/min.</td></tr>
+        </tbody>
+      </table>
+
+      <h2>4. Verify &amp; troubleshoot</h2>
+      <table>
+        <thead><tr><th style="width:30%">Error / symptom</th><th>Fix</th></tr></thead>
+        <tbody>
+          <tr><td>401 / <code>invalid_token</code></td><td>Token invalid or reset; copy it again from the developer portal and save.</td></tr>
+          <tr><td>403 / <code>missing_access</code></td><td>Bot is not in the server or cannot access the channel; re-invite with the OAuth2 URL.</td></tr>
+          <tr><td>403 / <code>missing_permissions</code></td><td>Bot lacks <strong>Send Messages</strong> in that channel; grant it in channel permissions.</td></tr>
+          <tr><td>404 / <code>unknown_channel</code></td><td>Channel does not exist or the bot left the server; copy the channel id again.</td></tr>
+          <tr><td>403 / <code>dm_closed</code></td><td>The recipient disabled DMs from server members, or shares no server with the bot.</td></tr>
+          <tr><td>429</td><td>Platform rate limit; the engine backs off using the retry hint, and you can lower the local rate.</td></tr>
+          <tr><td>Content rejected (50035)</td><td>Body over 2000 characters or invalid content; check the truncation flag in the delivery log.</td></tr>
+        </tbody>
+      </table>
+
+      <div class="doc-foot">Previous: <a href="/docs/platforms/feishu_bot.html">Feishu Bot</a> · Next: <a href="/docs/platforms/slack.html">Slack</a></div>
+    </section>
   </main>
 </div>
+<script src="/assets/i18n.js"></script>
+<script src="/docs/i18n.js"></script>
 <script src="/docs/docs.js"></script>
 </body>
 </html>

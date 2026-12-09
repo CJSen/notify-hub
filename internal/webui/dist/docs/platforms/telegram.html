@@ -7,16 +7,18 @@
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/docs/docs.css">
 </head>
-<body class="doc">
+<body class="doc" data-title-en="Telegram | notify-hub Docs">
 <header class="doc-top">
-  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg>返回控制台</a>
-  <span class="brand">notify-hub 文档</span>
+  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg><span data-i18n="返回控制台">返回控制台</span></a>
+  <span class="brand" data-i18n="notify-hub 文档">notify-hub 文档</span>
   <span class="sp"></span>
+  <div id="doc-lang"></div>
   <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">GitHub ↗</a>
 </header>
 <div class="doc-shell">
   <aside class="doc-side"><div id="doc-nav"></div></aside>
   <main class="doc-main">
+    <section data-doc-lang="zh">
     <span class="doc-tag">渠道平台 · telegram_bot</span>
     <h1>接入 Telegram</h1>
     <p class="doc-lead">用 Telegram 官方 Bot API 发送通知，支持私聊、群组、频道与群组话题（Topic）。</p>
@@ -86,8 +88,82 @@
     <p>投递结果、截断标记与上游原始错误可在控制台 <strong>投递日志</strong> 里查看，并支持原消息重发。</p>
 
     <div class="doc-foot">上一篇：<a href="/docs/platforms/qq.html">QQ 机器人</a> · 下一篇：<a href="/docs/platforms/dingtalk.html">钉钉</a></div>
+    </section>
+    <section data-doc-lang="en" hidden>
+      <span class="doc-tag">Platform · telegram_bot</span>
+      <h1>Connect Telegram</h1>
+      <p class="doc-lead">Uses Telegram's official Bot API: DMs, groups, channels and group topics.</p>
+
+      <h2>At a glance</h2>
+      <table>
+        <thead><tr><th>Item</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td>Direction</td><td>Outbound only; incoming messages are used only to guide <strong>Get chat_id</strong>, never for AI or auto-replies</td></tr>
+          <tr><td>Message format</td><td>Plain text; <code>title</code> prepended, <code>link</code> appended; link previews off by default</td></tr>
+          <tr><td>Length limit</td><td>4096 characters; over-long bodies are truncated</td></tr>
+          <tr><td>Local rate limit</td><td>18 msg/min/chat (platform allows ~20, leaving room for retries)</td></tr>
+          <tr><td>Credentials</td><td><code>bot_token</code>, encrypted at rest, never read back</td></tr>
+        </tbody>
+      </table>
+
+      <h2>1. Create the bot</h2>
+      <ol>
+        <li>Find <code>@BotFather</code> in Telegram, send <code>/newbot</code>, and follow the prompts for name and username.</li>
+        <li>Save the token BotFather gives you, e.g. <code>123456789:AA...</code>.</li>
+        <li>For DMs the recipient must have messaged the bot first. For groups / channels, add the bot and post one message (used to discover the chat).</li>
+      </ol>
+      <div class="doc-note info">Once a webhook is configured, Telegram no longer allows <code>getUpdates</code> polling, so the discovery list will be empty. Typing <code>chat_id</code> manually still works for sending.</div>
+
+      <h2>2. Add the channel in notify-hub</h2>
+      <ol>
+        <li>Go to <strong>Platforms → Telegram → New channel</strong>.</li>
+        <li>Enter the Bot Token and click <strong>Check</strong> to confirm the bot username is returned.</li>
+        <li>Enter <code>chat_id</code>, or click <strong>Get</strong> to pick from recent chats:
+          <ul>
+            <li>DM: the user's numeric id (positive, e.g. <code>777888</code>)</li>
+            <li>Group / supergroup: a negative id, e.g. <code>-1001234567890</code></li>
+            <li>Public channel: <code>@channelusername</code></li>
+          </ul>
+        </li>
+        <li>Optional <strong>Topic ID</strong>: for groups with Topics enabled, set <code>message_thread_id</code>; leave blank for the main topic.</li>
+        <li><strong>Disable link preview</strong> is on by default, so links in alerts do not expand into cards.</li>
+        <li>Click <strong>Save &amp; test</strong>, or <strong>Send test</strong> to validate the current form first.</li>
+      </ol>
+
+      <h2>3. Field reference</h2>
+      <table>
+        <thead><tr><th style="width:24%">Field</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td>Channel name</td><td>The <code>target</code> at call time; shares the namespace with group names.</td></tr>
+          <tr><td>Groups</td><td>Optional, multi-select; used to fan out one call to many channels.</td></tr>
+          <tr><td>Bot Token</td><td>Token from BotFather, shaped <code>&lt;digits&gt;:&lt;secret&gt;</code>; leave blank when editing to keep it.</td></tr>
+          <tr><td>chat_id</td><td>Numeric id (negative for groups / channels) or <code>@channelusername</code>.</td></tr>
+          <tr><td>Topic ID</td><td>Optional positive integer; only applies to that topic of that group.</td></tr>
+          <tr><td>Disable link preview</td><td>Checked by default; links will not expand when unchecked.</td></tr>
+          <tr><td>Timeout / local bucket rate</td><td>Blank or 0 timeout uses the global setting; rate defaults to 18 msg/min, can only be lowered.</td></tr>
+        </tbody>
+      </table>
+
+      <h2>4. Verify &amp; troubleshoot</h2>
+      <table>
+        <thead><tr><th style="width:30%">Symptom</th><th>Fix</th></tr></thead>
+        <tbody>
+          <tr><td>Check reports a malformed token</td><td>Expected <code>123456789:AA...</code>: digits before the colon and at least 20 characters after; request a new one from BotFather.</td></tr>
+          <tr><td><code>chat not found</code> / <code>peer_id_invalid</code></td><td>Wrong chat_id, or the bot is not in / was removed from the chat; re-run <strong>Get</strong> or double-check manually.</td></tr>
+          <tr><td><code>bot was blocked</code> / <code>bot is not a member</code></td><td>The user blocked the bot, or the bot is not in the group; invite it again.</td></tr>
+          <tr><td><code>not enough rights</code></td><td>The bot cannot post in that group; raise its permissions and retry.</td></tr>
+          <tr><td>429 / too many requests</td><td>Platform limits per chat; lower the local rate — the engine backs off based on the response.</td></tr>
+          <tr><td>Empty <strong>Get</strong> list</td><td>Send the bot a message in Telegram, then click <strong>Refresh list</strong>. If a webhook was set, type the chat_id manually.</td></tr>
+        </tbody>
+      </table>
+      <p>Delivery results, truncation flags and raw upstream errors are in <strong>Delivery logs</strong>, where you can also retry the original message.</p>
+
+      <div class="doc-foot">Previous: <a href="/docs/platforms/qq.html">QQ Bot</a> · Next: <a href="/docs/platforms/dingtalk.html">DingTalk</a></div>
+    </section>
   </main>
 </div>
+<script src="/assets/i18n.js"></script>
+<script src="/docs/i18n.js"></script>
 <script src="/docs/docs.js"></script>
 </body>
 </html>

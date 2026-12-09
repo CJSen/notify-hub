@@ -7,16 +7,18 @@
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/docs/docs.css">
 </head>
-<body class="doc">
+<body class="doc" data-title-en="DingTalk | notify-hub Docs">
 <header class="doc-top">
-  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg>返回控制台</a>
-  <span class="brand">notify-hub 文档</span>
+  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg><span data-i18n="返回控制台">返回控制台</span></a>
+  <span class="brand" data-i18n="notify-hub 文档">notify-hub 文档</span>
   <span class="sp"></span>
+  <div id="doc-lang"></div>
   <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">GitHub ↗</a>
 </header>
 <div class="doc-shell">
   <aside class="doc-side"><div id="doc-nav"></div></aside>
   <main class="doc-main">
+    <section data-doc-lang="zh">
     <span class="doc-tag">渠道平台 · dingtalk</span>
     <h1>接入钉钉</h1>
     <p class="doc-lead">走钉钉<strong>企业内部应用机器人</strong>：用 AppKey / AppSecret 换 accessToken，再按 userId 发单聊、按 openConversationId 发群聊。</p>
@@ -81,8 +83,77 @@
     </table>
 
     <div class="doc-foot">上一篇：<a href="/docs/platforms/telegram.html">Telegram</a> · 下一篇：<a href="/docs/platforms/feishu_bot.html">飞书 Bot</a></div>
+    </section>
+    <section data-doc-lang="en" hidden>
+      <span class="doc-tag">Platform · dingtalk</span>
+      <h1>Connect DingTalk</h1>
+      <p class="doc-lead">Uses a DingTalk <strong>internal enterprise app bot</strong>: AppKey / AppSecret exchange for an accessToken, then deliver by userId (DM) or openConversationId (group).</p>
+
+      <h2>At a glance</h2>
+      <table>
+        <thead><tr><th>Item</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td>Direction</td><td>Outbound: DM (userId) / group (openConversationId)</td></tr>
+          <tr><td>Message format</td><td>Markdown (default, title required) or plain text; links become clickable in Markdown</td></tr>
+          <tr><td>Length limit</td><td>3500 characters (conservative, leaving room for JSON serialisation)</td></tr>
+          <tr><td>Local rate limit</td><td>20 msg/min/app + target</td></tr>
+          <tr><td>Credentials</td><td><code>app_key</code> + <code>app_secret</code>; the secret is encrypted and never echoed back</td></tr>
+          <tr><td>Default receive mode</td><td>DM (userId is easier to obtain than a group id)</td></tr>
+        </tbody>
+      </table>
+
+      <h2>1. Prepare the app on DingTalk</h2>
+      <p>Two ways:</p>
+      <ul>
+        <li><strong>QR setup (recommended)</strong>: click <strong>Scan to create app</strong> in the new-channel drawer and confirm with mobile DingTalk. Credentials fill in automatically — no manual app creation, bot capability or version publishing. The QR code is valid for 15 minutes.</li>
+        <li><strong>Manual</strong>: on the <a href="https://open-dev.dingtalk.com/fe/app" target="_blank" rel="noopener">DingTalk Open Platform</a>, create an internal app → add the <strong>Bot</strong> capability → fill in bot details → publish a version → copy Client ID (AppKey) and Client Secret (AppSecret) from <strong>Credentials &amp; basic info</strong>.</li>
+      </ul>
+      <div class="doc-note">To send <strong>DMs</strong>, the app needs the corresponding OTO permission and a published version, otherwise <code>chatbotId.notAllow.sendOTO</code> is returned. To send <strong>group</strong> messages, install the bot into the target group: group settings → Smart group assistant → Add bot.</div>
+
+      <h2>2. Add the channel in notify-hub</h2>
+      <ol>
+        <li>Go to <strong>Platforms → DingTalk bot → New channel</strong>.</li>
+        <li>Enter a channel name and optionally select groups.</li>
+        <li>Choose <strong>Receive mode</strong>: DM takes userId (staffId), group takes openConversationId.</li>
+        <li>Enter AppKey / AppSecret (filled in if you used QR setup); click <strong>Check credentials</strong>.</li>
+        <li>Type the target id, or click <strong>Auto-discover</strong>: add the bot to the target group and <code>@mention</code> it once; the page picks up the group id and name automatically, waiting up to 150 seconds.</li>
+        <li>Choose the message format (Markdown / plain text) and keep the local rate ≤ 20 msg/min.</li>
+        <li>Click <strong>Save &amp; test</strong>.</li>
+      </ol>
+
+      <h2>3. Field reference</h2>
+      <table>
+        <thead><tr><th style="width:24%">Field</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td>Receive mode</td><td><code>user</code> for DM (target = userId) / <code>group</code> (target = openConversationId). Defaults to DM.</td></tr>
+          <tr><td>AppKey</td><td>The Client ID from <strong>Credentials &amp; basic info</strong>.</td></tr>
+          <tr><td>AppSecret</td><td>Client Secret; never echoed back, blank means keep the stored value.</td></tr>
+          <tr><td>RobotCode</td><td>Bot code, defaults to AppKey. Only needed when a separate <strong>app bot</strong> was created under Message push.</td></tr>
+          <tr><td>Target ID</td><td>userId (contacts → member details) or openConversationId (auto-discovery / group extension event).</td></tr>
+          <tr><td>Message format</td><td>In Markdown the headline comes from <code>title</code>, or the first 20 characters of the body when no title is given.</td></tr>
+          <tr><td>Timeout / local bucket rate</td><td>Timeout 0 uses the global setting; rate defaults to 20 msg/min, can only be lowered.</td></tr>
+        </tbody>
+      </table>
+
+      <h2>4. Verify &amp; troubleshoot</h2>
+      <table>
+        <thead><tr><th style="width:30%">Error / symptom</th><th>Fix</th></tr></thead>
+        <tbody>
+          <tr><td><code>invalid.openConversationId</code></td><td>Wrong group id, or the bot is not installed in the group; use <strong>Auto-discover</strong> again.</td></tr>
+          <tr><td><code>staffId.notExisted</code></td><td>userId does not exist or is outside the app's visibility scope; check contacts and app scope.</td></tr>
+          <tr><td><code>chatbotId.notAllow.sendOTO</code> / <code>robot.oto.notExist</code></td><td>OTO permission missing or app unpublished; enable OTO and publish a version.</td></tr>
+          <tr><td><code>send.too.fast</code> / <code>too.many.group</code></td><td>Platform rate limit; lower the local rate — the engine backs off as instructed.</td></tr>
+          <tr><td>Credential errors</td><td>Wrong AppKey / AppSecret or a stale accessToken; re-check and save — the engine clears its cache and retries once.</td></tr>
+          <tr><td>Message truncated</td><td>Over 3500 characters; the delivery log flags it. Split into several messages.</td></tr>
+        </tbody>
+      </table>
+
+      <div class="doc-foot">Previous: <a href="/docs/platforms/telegram.html">Telegram</a> · Next: <a href="/docs/platforms/feishu_bot.html">Feishu Bot</a></div>
+    </section>
   </main>
 </div>
+<script src="/assets/i18n.js"></script>
+<script src="/docs/i18n.js"></script>
 <script src="/docs/docs.js"></script>
 </body>
 </html>

@@ -7,16 +7,18 @@
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/docs/docs.css">
 </head>
-<body class="doc">
+<body class="doc" data-title-en="Slack | notify-hub Docs">
 <header class="doc-top">
-  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg>返回控制台</a>
-  <span class="brand">notify-hub 文档</span>
+  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg><span data-i18n="返回控制台">返回控制台</span></a>
+  <span class="brand" data-i18n="notify-hub 文档">notify-hub 文档</span>
   <span class="sp"></span>
+  <div id="doc-lang"></div>
   <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">GitHub ↗</a>
 </header>
 <div class="doc-shell">
   <aside class="doc-side"><div id="doc-nav"></div></aside>
   <main class="doc-main">
+    <section data-doc-lang="zh">
     <span class="doc-tag">渠道平台 · slack_bot</span>
     <h1>接入 Slack</h1>
     <p class="doc-lead">支持两种投递方式，先选方式再动手，能省掉一半权限麻烦。</p>
@@ -112,8 +114,110 @@
     <div class="doc-note info">Slack 用 mrkdwn 不是 Markdown：加粗是 <code>*粗*</code>，链接是 <code>&lt;https://x|文案&gt;</code>。自建网关联调可用 <code>NH_SLACK_API_BASE</code> 覆盖 API 地址。</div>
 
     <div class="doc-foot">上一篇：<a href="/docs/platforms/discord.html">Discord</a> · 下一篇：<a href="/docs/platforms/email_smtp.html">邮箱 SMTP</a></div>
+    </section>
+    <section data-doc-lang="en" hidden>
+      <span class="doc-tag">Platform · slack_bot</span>
+      <h1>Connect Slack</h1>
+      <p class="doc-lead">Two delivery modes. Pick one first and you will avoid half the permission setup.</p>
+
+      <h2>Which mode to choose</h2>
+      <table>
+        <thead><tr><th>Compare</th><th>Bot token (<code>send_mode=bot</code>)</th><th>Incoming Webhook (<code>send_mode=webhook</code>)</th></tr></thead>
+        <tbody>
+          <tr><td>Create a Slack app</td><td>Yes</td><td>Yes</td></tr>
+          <tr><td>Configure scopes</td><td>Needs <code>chat:write</code></td><td><strong>None</strong></td></tr>
+          <tr><td>Invite bot to channel</td><td>Yes (public channels can skip with <code>chat:write.public</code>)</td><td>No; a webhook is bound to its channel at creation</td></tr>
+          <tr><td>Channels per channel config</td><td>One channel config = one Slack channel; create more for more channels</td><td>One webhook only posts to its bound channel</td></tr>
+          <tr><td>List channels</td><td>Yes (<strong>Get</strong> button)</td><td>No</td></tr>
+        </tbody>
+      </table>
+      <p><strong>Recommendation</strong>: one message to one channel → Webhook, zero permission work. Multiple channels or picking via <strong>Get</strong> → Bot token.</p>
+
+      <h2>At a glance</h2>
+      <table>
+        <thead><tr><th>Item</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td>Message format</td><td>Plain text (Slack mrkdwn); <code>title</code> first line, <code>link</code> at the end; previews off</td></tr>
+          <tr><td>Length limit</td><td>3900 characters; over-long bodies are truncated</td></tr>
+          <tr><td>Local rate limit</td><td>50 msg/min/target (channel, user or webhook URL)</td></tr>
+          <tr><td>Credentials</td><td><code>bot_token</code> or <code>webhook_url</code>, encrypted and masked in audit logs</td></tr>
+        </tbody>
+      </table>
+
+      <h2>1. Webhook mode (lowest effort)</h2>
+      <ol>
+        <li>Open <a href="https://api.slack.com/apps" target="_blank" rel="noopener">Slack App management</a> → <strong>Create New App → From scratch</strong>; name it and pick a workspace.</li>
+        <li>In <strong>Incoming Webhooks</strong>, turn on <strong>Activate Incoming Webhooks</strong>.</li>
+        <li>Click <strong>Add New Webhook to Workspace</strong> → choose a channel → <strong>Allow</strong>.</li>
+        <li>Copy the generated URL (<code>https://hooks.slack.com/services/...</code>).</li>
+        <li>notify-hub → Slack → New channel → delivery mode <strong>Incoming Webhook</strong> → paste the URL → Save &amp; test.</li>
+      </ol>
+      <div class="doc-note">The webhook URL is itself the credential: anyone holding it can post to that channel. Never commit it to a public repo or paste it in chat. To change channels, generate a new URL or switch to a bot token.</div>
+
+      <h2>2. Bot token mode</h2>
+      <h3>2.1 Create the app and add scopes</h3>
+      <ol>
+        <li><strong>Create New App → From scratch</strong> and choose a workspace.</li>
+        <li>In <strong>OAuth &amp; Permissions → Scopes → Bot Token Scopes → Add an OAuth Scope</strong>, add:</li>
+      </ol>
+      <table>
+        <thead><tr><th style="width:22%">Scope</th><th>Purpose</th></tr></thead>
+        <tbody>
+          <tr><td><code>chat:write</code></td><td><strong>Required to send</strong>; without it you get <code>missing_scope</code></td></tr>
+          <tr><td><code>channels:read</code> / <code>groups:read</code></td><td>List public / private channels in <strong>Get</strong>; not needed when typing IDs</td></tr>
+          <tr><td><code>im:read</code> / <code>mpim:read</code></td><td>List existing DMs</td></tr>
+          <tr><td><code>users:read</code></td><td>List members in the "find people" picker</td></tr>
+          <tr><td><code>im:write</code></td><td>DM a <strong>user ID</strong> even if they never messaged the bot</td></tr>
+          <tr><td><code>chat:write.public</code></td><td>Post to public channels without inviting the bot</td></tr>
+        </tbody>
+      </table>
+      <div class="doc-note">After changing scopes you <strong>must reinstall the app</strong>, or the old token will not carry the new permissions. Copy the new <code>xoxb-…</code> token back into the channel.</div>
+
+      <h3>2.2 Install, invite, fill in</h3>
+      <ol>
+        <li>Click <strong>Install to Workspace</strong> (<strong>Reinstall</strong> if already installed) → <strong>Allow</strong>, then copy <strong>Bot User OAuth Token</strong> (<code>xoxb-…</code>).</li>
+        <li>In the target channel type <code>/invite @your-bot-name</code>. Without <code>chat:write.public</code>, public channels still need an invite; private channels always do.</li>
+        <li>notify-hub → Slack → New channel → <strong>Bot Token</strong> → paste the token → <strong>Check</strong>. Pick a channel via <strong>Get</strong>, or type a channel ID (<code>C0123ABCD</code>), channel name (<code>#general</code>) or user ID (<code>U0123ABCD</code> for DM).</li>
+        <li>Click <strong>Save &amp; test</strong>.</li>
+      </ol>
+
+      <h3>2.3 One extra step for DMs</h3>
+      <p>Sending DMs to a user ID needs <code>im:write</code> and the app's Messages Tab enabled: <strong>App Home → Show Tabs → Messages Tab</strong> (also allow users to post there, recommended). That toggle applies immediately without reinstalling, but scope changes still require Reinstall.</p>
+
+      <h2>3. Field reference</h2>
+      <table>
+        <thead><tr><th style="width:24%">Field</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td>Delivery mode</td><td><code>bot</code> for Bot Token / <code>webhook</code> for Incoming Webhook. Switching shows the matching credential field; credentials are stored separately.</td></tr>
+          <tr><td>Bot Token</td><td><code>xoxb-…</code>; leave blank when editing to keep it.</td></tr>
+          <tr><td>Channel / user ID</td><td>Channel ID <code>C…</code> / <code>G…</code>, user ID <code>U…</code>, or channel name <code>#general</code>; <code>@username</code> is not supported.</td></tr>
+          <tr><td>Webhook URL</td><td>A https://hooks.slack.com/services/... URL — the credential itself.</td></tr>
+          <tr><td>Timeout / local bucket rate</td><td>Blank or 0 timeout uses the global setting; rate defaults to 50 msg/min.</td></tr>
+        </tbody>
+      </table>
+
+      <h2>4. Error reference</h2>
+      <table>
+        <thead><tr><th style="width:30%">Error</th><th>Fix</th></tr></thead>
+        <tbody>
+          <tr><td><code>missing_scope</code></td><td>Add the scope named in the error → Reinstall to Workspace → use the new token.</td></tr>
+          <tr><td><code>invalid_auth</code> / <code>not_authed</code> / <code>token_revoked</code></td><td>Token invalid or revoked; reinstall the app.</td></tr>
+          <tr><td><code>not_in_channel</code></td><td>Run <code>/invite @bot</code>, or switch to Webhook mode.</td></tr>
+          <tr><td><code>channel_not_found</code></td><td>Wrong channel ID or bot has no access; invite it to private channels first.</td></tr>
+          <tr><td><code>messages_tab_disabled</code></td><td>App Home → Show Tabs → enable Messages Tab.</td></tr>
+          <tr><td><code>is_archived</code></td><td>Channel archived; pick another.</td></tr>
+          <tr><td><code>msg_too_long</code></td><td>Over-length; notify-hub truncates at 3900 characters, so this should not occur.</td></tr>
+          <tr><td><code>ratelimited</code></td><td>Platform rate limit; the engine backs off and retries automatically.</td></tr>
+        </tbody>
+      </table>
+      <div class="doc-note info">Slack uses mrkdwn, not Markdown: bold is <code>*bold*</code>, links are <code>&lt;https://x|label&gt;</code>. For a self-hosted API, set <code>NH_SLACK_API_BASE</code> to override the endpoint.</div>
+
+      <div class="doc-foot">Previous: <a href="/docs/platforms/discord.html">Discord</a> · Next: <a href="/docs/platforms/email_smtp.html">Email (SMTP)</a></div>
+    </section>
   </main>
 </div>
+<script src="/assets/i18n.js"></script>
+<script src="/docs/i18n.js"></script>
 <script src="/docs/docs.js"></script>
 </body>
 </html>

@@ -7,16 +7,18 @@
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/docs/docs.css">
 </head>
-<body class="doc">
+<body class="doc" data-title-en="QQ Bot | notify-hub Docs">
 <header class="doc-top">
-  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg>返回控制台</a>
-  <span class="brand">notify-hub 文档</span>
+  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg><span data-i18n="返回控制台">返回控制台</span></a>
+  <span class="brand" data-i18n="notify-hub 文档">notify-hub 文档</span>
   <span class="sp"></span>
+  <div id="doc-lang"></div>
   <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">GitHub ↗</a>
 </header>
 <div class="doc-shell">
   <aside class="doc-side"><div id="doc-nav"></div></aside>
   <main class="doc-main">
+    <section data-doc-lang="zh">
     <span class="doc-tag">渠道平台 · qq_bot</span>
     <h1>接入 QQ 机器人</h1>
     <p class="doc-lead">走 QQ 官方机器人 Bot API，主动消息投递到群聊或单聊。notify-hub 只负责发，不接管机器人收到消息后的对话逻辑。</p>
@@ -82,8 +84,78 @@
     </table>
 
     <div class="doc-foot">上一篇：<a href="/docs/index.html">文档首页</a> · 下一篇：<a href="/docs/platforms/telegram.html">Telegram</a></div>
+    </section>
+    <section data-doc-lang="en" hidden>
+      <span class="doc-tag">Platform · qq_bot</span>
+      <h1>Connect a QQ bot</h1>
+      <p class="doc-lead">Uses QQ's official Bot API for proactive delivery to groups or DMs. notify-hub only sends; it does not handle replies to the bot.</p>
+
+      <h2>At a glance</h2>
+      <table>
+        <thead><tr><th>Item</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td>Direction</td><td>Outbound only (group / DM); no automatic reply to incoming messages</td></tr>
+          <tr><td>Message format</td><td>Plain text; <code>title</code> prepended to the first line, <code>link</code> appended at the end</td></tr>
+          <tr><td>Length limit</td><td>1000 characters; over-long bodies are truncated (link preserved)</td></tr>
+          <tr><td>Local rate limit</td><td>16 msg/min/target (platform allows 20; the form can only lower it)</td></tr>
+          <tr><td>Credentials</td><td><code>app_id</code> + <code>app_secret</code>, encrypted at rest, never read back</td></tr>
+          <tr><td>Target ID</td><td>Group <code>openid</code> / user <code>openid</code> — not a group number or QQ number</td></tr>
+        </tbody>
+      </table>
+
+      <h2>1. Create the bot on QQ</h2>
+      <p>Two ways — pick one:</p>
+      <ul>
+        <li><strong>QR setup (recommended)</strong>: click <strong>Scan to create bot</strong> in the new-channel form, scan with mobile QQ, and finish creation and authorisation. AppID / AppSecret fill in automatically. The QR code expires in 10 minutes; click <strong>Refresh</strong> to get a new one.</li>
+        <li><strong>Manual</strong>: create a bot app on the QQ Open Platform and copy AppID and AppSecret into the form.</li>
+      </ul>
+      <div class="doc-note">The bot must be <strong>added to the target group</strong> or <strong>friends with the target user</strong>; a correct openid alone will not deliver.</div>
+
+      <h2>2. Add the channel in notify-hub</h2>
+      <ol>
+        <li>Go to <strong>Platforms → QQ Bot → New channel</strong> (or pick QQ from <strong>New channel</strong> on the Channels page).</li>
+        <li>Enter a channel name (1–64 chars, globally unique) and optionally select groups.</li>
+        <li>Choose <strong>Receive mode</strong>: DM (c2c) or group.</li>
+        <li>Enter AppID / AppSecret (already filled in if you used QR setup).</li>
+        <li>Click <strong>Get openid</strong> next to the target ID. Follow the dialog: <strong>DM the bot</strong> for c2c, or <strong>@mention the bot in the group</strong> for group mode. The openid is filled in once the event arrives and the temporary listener closes. It times out after 120 seconds.</li>
+        <li>Click <strong>Save &amp; test</strong>. A delivered test message completes setup.</li>
+      </ol>
+      <div class="doc-note info">You can also copy an openid from QQ directly into the target ID field; <strong>Get</strong> only saves you hunting for it.</div>
+
+      <h2>3. Field reference</h2>
+      <table>
+        <thead><tr><th style="width:24%">Field</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td>Channel name</td><td>One of the <code>target</code> values at call time; shares the namespace with group names.</td></tr>
+          <tr><td>Groups</td><td>Optional, multi-select. Calling the group fans out to every enabled member.</td></tr>
+          <tr><td>Receive mode</td><td><code>c2c</code> for DM / <code>group</code> for group chat; selects the send API.</td></tr>
+          <tr><td>AppID</td><td>The bot app's AppID, e.g. <code>1020xxxxx</code>.</td></tr>
+          <tr><td>AppSecret</td><td>App secret; leave blank when editing to keep the stored value. Never read back.</td></tr>
+          <tr><td>User / group openid</td><td>User openid for DM, group openid for group chat.</td></tr>
+          <tr><td>Request timeout</td><td>Per-request timeout; blank or 0 uses the global setting.</td></tr>
+          <tr><td>Local bucket rate</td><td>Defaults to 16 msg/min; can only be lowered.</td></tr>
+        </tbody>
+      </table>
+
+      <h2>4. Verify &amp; troubleshoot</h2>
+      <p><strong>Send test</strong> delivers with the current form values without saving; <strong>Save &amp; test</strong> persists first, then sends. Results, failure reasons and retry entry points live in <strong>Delivery logs</strong>.</p>
+      <table>
+        <thead><tr><th style="width:24%">Symptom</th><th>Fix</th></tr></thead>
+        <tbody>
+          <tr><td>Invalid AppID</td><td>Check that AppSecret was not pasted into AppID, or that the bot was revoked after QR setup; recreate the bot.</td></tr>
+          <tr><td>401 / 403</td><td>Credentials are invalid or rotated; copy the current AppID / AppSecret again and save.</td></tr>
+          <tr><td>429 / rate limited</td><td>Lower the local bucket rate and wait for the platform window to recover. The log records the upstream <code>retry_after</code> backoff.</td></tr>
+          <tr><td>No openid discovered</td><td>Match the action to the mode (DM for c2c, @mention for group); make sure the bot is a friend / in the group. Click <strong>Refresh</strong> to retry — only one discovery session per AppID at a time.</td></tr>
+          <tr><td>Sent but invisible</td><td>Check that the openid type matches the receive mode; group and user openids are not interchangeable.</td></tr>
+        </tbody>
+      </table>
+
+      <div class="doc-foot">Previous: <a href="/docs/index.html">Docs home</a> · Next: <a href="/docs/platforms/telegram.html">Telegram</a></div>
+    </section>
   </main>
 </div>
+<script src="/assets/i18n.js"></script>
+<script src="/docs/i18n.js"></script>
 <script src="/docs/docs.js"></script>
 </body>
 </html>

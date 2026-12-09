@@ -10,6 +10,8 @@ body.doc{background:var(--surface-2);color:var(--ink)}
 .doc-top svg{width:15px;height:15px}
 .doc-top .brand{font-weight:650;font-size:13.5px;color:var(--ink);letter-spacing:-.01em}
 .doc-top .sp{flex:1}
+.doc-top .lang{flex:none}
+[data-doc-lang][hidden]{display:none}
 .doc-shell{
   display:grid;grid-template-columns:210px minmax(0,1fr);gap:26px;
   max-width:1180px;margin:0 auto;padding:26px 24px 72px;

@@ -7,16 +7,18 @@
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/docs/docs.css">
 </head>
-<body class="doc">
+<body class="doc" data-title-en="Feishu Bot | notify-hub Docs">
 <header class="doc-top">
-  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg>返回控制台</a>
-  <span class="brand">notify-hub 文档</span>
+  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg><span data-i18n="返回控制台">返回控制台</span></a>
+  <span class="brand" data-i18n="notify-hub 文档">notify-hub 文档</span>
   <span class="sp"></span>
+  <div id="doc-lang"></div>
   <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">GitHub ↗</a>
 </header>
 <div class="doc-shell">
   <aside class="doc-side"><div id="doc-nav"></div></aside>
   <main class="doc-main">
+    <section data-doc-lang="zh">
     <span class="doc-tag">渠道平台 · feishu_bot</span>
     <h1>接入飞书 Bot</h1>
     <p class="doc-lead">走飞书<strong>企业自建应用机器人</strong>：App ID / App Secret 换 <code>tenant_access_token</code> 再投递。一个通道 = 一个接收会话。</p>
@@ -83,8 +85,79 @@
     </table>
 
     <div class="doc-foot">上一篇：<a href="/docs/platforms/dingtalk.html">钉钉</a> · 下一篇：<a href="/docs/platforms/discord.html">Discord</a></div>
+    </section>
+    <section data-doc-lang="en" hidden>
+      <span class="doc-tag">Platform · feishu_bot</span>
+      <h1>Connect a Feishu bot</h1>
+      <p class="doc-lead">Uses a Feishu <strong>self-built app bot</strong>: App ID / App Secret exchange for a <code>tenant_access_token</code>, then deliver. One channel = one receiving chat.</p>
+
+      <h2>At a glance</h2>
+      <table>
+        <thead><tr><th>Item</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td>Direction</td><td>Outbound: DM (open_id / email) and group (chat_id)</td></tr>
+          <tr><td>Message format</td><td>Plain text; <code>title</code> prepended, <code>link</code> appended</td></tr>
+          <tr><td>Length limit</td><td>4000 characters; over-long bodies are truncated</td></tr>
+          <tr><td>Local rate limit</td><td>100 msg/min/app + target (can only be lowered)</td></tr>
+          <tr><td>Credentials</td><td><code>app_id</code> (starts with <code>cli_</code>) + <code>app_secret</code>; encrypted, never echoed back</td></tr>
+          <tr><td>Default receive mode</td><td>DM — reaches one person directly, no group needed</td></tr>
+        </tbody>
+      </table>
+
+      <h2>1. Prepare the app on Feishu</h2>
+      <p>Two ways:</p>
+      <ul>
+        <li><strong>QR setup (recommended)</strong>: click <strong>Scan to create app</strong> in the new-channel form and confirm with mobile Feishu; credentials fill in automatically. DM mode also brings back the scanner's own open_id. The QR code is valid for 10 minutes; scanning again with the same account returns the same app.</li>
+        <li><strong>Manual</strong>: on the Feishu Open Platform, create a self-built app → enable the bot capability → configure its available scope and send-message permission → create and publish a version → copy App ID / App Secret from <strong>Credentials &amp; basic info</strong>.</li>
+      </ul>
+      <div class="doc-note">Group delivery requires the bot to be in the target group; DM delivery requires the app to see the recipient. Both are governed by Feishu-side permissions — <strong>Choose group / Choose recipient</strong> only lists what you can currently send to.</div>
+
+      <h2>2. Add the channel in notify-hub</h2>
+      <ol>
+        <li>Go to <strong>Platforms → Feishu Bot → New channel</strong>.</li>
+        <li>Enter App ID / App Secret, or use <strong>Scan to create app</strong>; click <strong>Check credentials</strong>.</li>
+        <li>Choose <strong>Receive mode</strong>:
+          <ul>
+            <li><strong>DM</strong>: click <strong>Choose recipient</strong> to pick from the app's scope, or type an <code>ou_</code> open_id / email.</li>
+            <li><strong>Group</strong>: click <strong>Choose group</strong> to pick one the bot is in, or type an <code>oc_</code> chat_id. If the list is empty, scan to add the bot to a group — the list refreshes automatically.</li>
+          </ul>
+        </li>
+        <li>Confirm the local rate (100 msg/min by default) and timeout.</li>
+        <li>Click <strong>Save &amp; test</strong>. Feishu deduplicates by message ID and a dedup key, so resending the same message will not ping people twice.</li>
+      </ol>
+
+      <h2>3. Field reference</h2>
+      <table>
+        <thead><tr><th style="width:24%">Field</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td>Receive mode</td><td><code>p2p</code> for DM / <code>group</code> for group chat; defaults to DM.</td></tr>
+          <tr><td>App ID</td><td>Self-built app ID, starting with <code>cli_</code>.</td></tr>
+          <tr><td>App Secret</td><td>App secret; leave blank when editing to keep the stored value.</td></tr>
+          <tr><td>Target ID</td><td>Group: <code>oc_</code> chat_id; DM: <code>ou_</code> open_id or email. The target type is inferred from the ID shape.</td></tr>
+          <tr><td>Timeout / local bucket rate</td><td>Timeout 0 uses the global setting; rate defaults to 100 msg/min.</td></tr>
+        </tbody>
+      </table>
+      <div class="doc-note info">Legacy <code>chat_id</code> / <code>open_id</code> / <code>email</code> fields in older channels migrate to <code>target_id</code> automatically; no manual change is needed.</div>
+
+      <h2>4. Verify &amp; troubleshoot</h2>
+      <table>
+        <thead><tr><th style="width:30%">Error / symptom</th><th>Fix</th></tr></thead>
+        <tbody>
+          <tr><td><code>230002</code></td><td>Bot is not in that chat: add it to the group or re-select the DM recipient.</td></tr>
+          <tr><td><code>99991672</code></td><td>App lacks permission: check the bot capability, send-message permission and available scope, then publish a new version.</td></tr>
+          <tr><td><code>99991663</code></td><td>Token expired: the engine clears its cache and retries once; if it still fails, re-check the credentials.</td></tr>
+          <tr><td>Empty <strong>Choose recipient</strong></td><td>Set the app's available scope to everyone or to specific colleagues; or type an open_id / email directly.</td></tr>
+          <tr><td>Empty <strong>Choose group</strong></td><td>The bot is not in any group: add it to the target group in Feishu, then click <strong>Refresh</strong>.</td></tr>
+          <tr><td>Delivered but invisible</td><td>Check the target type: a group chat_id and a DM open_id are not interchangeable; look in the matching chat.</td></tr>
+        </tbody>
+      </table>
+
+      <div class="doc-foot">Previous: <a href="/docs/platforms/dingtalk.html">DingTalk</a> · Next: <a href="/docs/platforms/discord.html">Discord</a></div>
+    </section>
   </main>
 </div>
+<script src="/assets/i18n.js"></script>
+<script src="/docs/i18n.js"></script>
 <script src="/docs/docs.js"></script>
 </body>
 </html>
