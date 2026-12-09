@@ -117,6 +117,24 @@ func TestPluginIconNamedAfterProvider(t *testing.T) {
 	}
 }
 
+// TestPluginDocsButtonNotHandwritten 保证「查看文档」按钮由公共 plugin.js 注入，
+// 插件 index.html 不再各写一份——复制模板后 href 里的插件名忘改就会跳错文档，
+// 且没有任何运行时报错。这条测试把约定变成 CI 闸门。
+func TestPluginDocsButtonNotHandwritten(t *testing.T) {
+	metas := scanPluginMeta(t)
+	for name := range metas {
+		path := filepath.Join(name, "webui", "index.html")
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			continue // 没有独立管理页的插件不检查
+		}
+		body := string(raw)
+		if strings.Contains(body, "btn-doc") || strings.Contains(body, `/#/platforms/`) {
+			t.Errorf("%s: %s 仍在手写「查看文档」按钮，应由 /assets/plugin.js 统一注入", name, path)
+		}
+	}
+}
+
 func keysOf[V any](m map[string]V) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {

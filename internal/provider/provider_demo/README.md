@@ -20,7 +20,7 @@
 | `sender.go` | 实现 `adapter.Sender`：真正把消息发给平台 | 必改 |
 | `api.go` | 插件自带的管理 API（`/probe`、`/send-test`） | 按需改 |
 | `routes.go` | 路由注册 + 内嵌 WebUI | 不动 |
-| `webui/` | 插件自己的管理页（`index.html` + `app.js` + `app.css`） | 必改 |
+| `webui/` | 插件自己的管理页（`index.html` + `app.js` + `app.css` + `i18n.js` + `docs.html` + `<name>.svg`） | 必改 |
 | `plugin_test.go` | 契约测试 + 假上游联调 | 应改 |
 
 数据流：主控收到 `POST /api/v1/notify` → 按 `target` 找到通道 → 从 `adapter.Registry` 按 `channel_type` 找到 `Sender` → `Validate` → 等令牌 → `Send(ctx, cfg, msg)` → 记录结果。
@@ -160,17 +160,21 @@ func (p *Plugin) RegisterRoutes(r contract.Router) {
 
 ### 3.5 `webui/`：只写本平台特有的部分
 
-三个文件，无构建步骤：
+六个文件，无构建步骤：
 
-- `index.html`：页面骨架，公共样式来自 `/assets/app.css`，公共脚本来自 `/assets/plugin.js`（必须放在你的 `app.js` 之前）。
+- `index.html`：页面骨架，公共样式来自 `/assets/app.css`，公共脚本来自 `/assets/plugin.js`（必须放在你的 `app.js` 之前），随后是 `i18n.js`（插件词表）与 `app.js`。
 - `app.js`：列表怎么渲染、表单有哪些字段、保存前校验什么。请求、CSRF、toast、抽屉、只读态、嵌入适配全部来自 `NH`。
 - `app.css`：只放页面骨架样式（`.plg-*`），不要覆盖主控的组件样式。
+- `i18n.js`：本插件独有的英文词条，通过 `NH_I18N_ADD` 合并；公共词条在 `/assets/i18n.provider.js`。
+- `docs.html`：接入文档，中英双语两块，详见 `internal/provider/contract/docs.go`。
+- `<name>.svg`：文件名必须等于插件名，主控侧栏按此拉图标。
 
-三条约定：
+四条约定：
 
 1. 表单字段的键名与 `config.go` 的 `ParseConfig` 保持一致，改一处必改另一处。
 2. 密钥输入框永远先清空再占位提示「已配置，留空则不修改」，提交时**不带上该键**（主控据此保留旧值）。
 3. 只读明细用 `NH.readonly('dw-channel', true)`（传元素 id，不是选择器），别自己逐个禁用控件。
+4. **不要手写「查看文档」按钮**：`/assets/plugin.js` 会按插件名与 `/providers` 的 `docs` 字段自动注入到抽屉头部，只有本插件确实带 `docs.html` 时才出现。手写会导致复制模板后链接指向别的插件，且没有运行时报错；`TestPluginDocsButtonNotHandwritten` 会拦住它。
 
 ---
 
@@ -240,6 +244,7 @@ go test ./internal/provider/...                     # 全量（含契约测试�
 - [ ] 错误分类正确：429/5xx 返回 `ErrRetryable`
 - [ ] `MaxChars` / `Rate` 与平台真实上限一致
 - [ ] 前端字段键名与 `ParseConfig` 对齐；密钥留空时不提交该键
+- [ ] `index.html` 里没有手写的「查看文档」按钮（由 `/assets/plugin.js` 按插件名注入）
 - [ ] `go vet ./... && go test ./...` 通过
 - [ ] 新建通道 → 保存并测试 → 投递日志里看到 `ok`，且配置接口不回明文
 
@@ -255,6 +260,7 @@ go test ./internal/provider/...                     # 全量（含契约测试�
 | 页面 404 | 插件未注册（路由未挂载），先重新 `make generate && make build` 并重启 |
 | 保存后密钥变空 | 提交时把空字符串当新值发了；正确做法是留空就不带该键 |
 | 密钥明文回填 | 键名不在 `internal/mask` 规则里，且没实现 `SecretKeys()` |
+| 「查看文档」点开是别的插件 | 在 `index.html` 里手写了按钮，`href` 里的插件名忘改；该按钮现由公共 `plugin.js` 注入，删掉手写那行即可 |
 | 老通道突然发不出去 | 改了 `channel_type`，而存量数据的 `type` 还是旧值 |
 | 两个插件互相“抢”通道 | `channel_type` 撞车，`adapter.Registry` 静默覆盖；生成期本应报错，别绕过 |
 

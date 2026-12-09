@@ -320,10 +320,34 @@
     if (window.self !== window.top) box.style.display = 'none';
   };
 
+  /* ---------------- 查看文档（公共注入） ---------------- */
+
+  // 「新增通道」抽屉右上角的文档入口过去由每个插件的 index.html 各写一份，
+  // 复制模板后 href 里的插件名忘改就会跳到别人的文档。这里统一按 NH.provider
+  // 生成，并且只在本插件确实带 docs.html（/providers 的 docs 字段）时才出现。
+  const mountDocLink = async () => {
+    if (!NH.provider) return;
+    const head = NH.qs('.drawer-head');
+    if (!head || head.querySelector('.btn-doc')) return; // 插件自带时尊重它
+    let list;
+    try { list = await NH.api('/providers'); } catch (_) { return; }
+    const meta = ((list && list.providers) || []).find((p) => p.name === NH.provider);
+    if (!meta || !meta.docs) return;
+    const link = document.createElement('a');
+    link.className = 'btn btn-doc btn-sm';
+    link.href = '/#/platforms/' + encodeURIComponent(NH.provider);
+    link.target = '_top';
+    link.innerHTML = NH.icon('i-book') + '<span>' + NH.esc(T('查看文档')) + '</span>';
+    const close = head.querySelector('[data-close]');
+    if (close) head.insertBefore(link, close);
+    else head.appendChild(link);
+  };
+
+  const mountAll = () => { mountLang(); mountDocLink(); };
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', mountLang);
+    document.addEventListener('DOMContentLoaded', mountAll);
   } else {
-    mountLang();
+    mountAll();
   }
 
   /* ---------------- 内嵌时的「查看文档」 ---------------- */

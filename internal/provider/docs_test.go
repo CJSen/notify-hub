@@ -11,19 +11,25 @@ import (
 	"notifyhub/internal/provider/registry"
 )
 
-// platformDocLink 提取文档里的站内互链，用于校验它们指向真实存在的插件。
+// platformDocLink 提取文档里的站内互链，用于校验它们指向已注册的插件。
 var platformDocLink = regexp.MustCompile(`/docs/platforms/([a-z0-9_-]+)\.html`)
 
 // TestPluginDocsPresentAndBilingual 保证每个带管理页的插件都自带接入文档。
 //
 // 文档随插件走（<插件>/webui/docs.html），由 webui.DocsHandler 注入的 resolver 读取，
 // 对外 URL 仍是 /docs/platforms/<name>.html。这条测试卡住三种搬家后遗症：
-// 漏文件（平台接入页少一个入口）、漏双语块（英文界面露出中文）、互链指向已改名的插件。
+// 漏文件（平台接入页少一个入口）、漏双语块（英文界面露出中文）、互链指向打不开的文档。
+// 互链按 registry 而非目录校验：generate=false 的模板目录存在，但 DocsHandler 查不到，
+// 指向它的链接会 404。
 func TestPluginDocsPresentAndBilingual(t *testing.T) {
 	metas := scanPluginMeta(t)
-	known := make(map[string]bool, len(metas))
-	for name := range metas {
-		known[name] = true
+	reg := registry.New()
+	if err := RegisterAll(reg, nil); err != nil {
+		t.Fatalf("注册 Provider 失败: %v", err)
+	}
+	reachable := make(map[string]bool, reg.Len())
+	for _, p := range reg.All() {
+		reachable[p.Name()] = true
 	}
 
 	for name := range metas {
@@ -50,8 +56,8 @@ func TestPluginDocsPresentAndBilingual(t *testing.T) {
 			}
 		}
 		for _, m := range platformDocLink.FindAllStringSubmatch(body, -1) {
-			if !known[m[1]] {
-				t.Errorf("%s: %s 里的互链 /docs/platforms/%s.html 指向不存在的插件", name, path, m[1])
+			if !reachable[m[1]] {
+				t.Errorf("%s: %s 里的互链 /docs/platforms/%s.html 指向未注册的插件（DocsHandler 会返回 404）", name, path, m[1])
 			}
 		}
 	}
