@@ -222,7 +222,7 @@ svg{display:block}
 }
 .page-head-in{
   display:flex;align-items:flex-end;gap:20px;
-  padding:20px 0 16px;min-height:76px;
+  padding-top:20px;padding-bottom:16px;min-height:76px;
 }
 .page-eyebrow{
   font-size:11px;color:var(--ink-3);letter-spacing:.02em;margin-bottom:4px;display:flex;align-items:center;gap:6px;
@@ -345,7 +345,7 @@ svg{display:block}
   /* 页头粘在顶部条下方，避免两层吸顶互相覆盖 */
   .page-head{top:var(--mbar-h)}
   /* 窄屏下标题与操作按钮改为上下两行，不再互相挤压 */
-  .page-head-in{flex-wrap:wrap;gap:10px;padding:14px 0 12px;min-height:0}
+  .page-head-in{flex-wrap:wrap;gap:10px;padding-top:14px;padding-bottom:12px;min-height:0}
   .page-act{margin-left:0;width:100%;flex-wrap:wrap}
   .tok-row{flex-wrap:wrap}
 
