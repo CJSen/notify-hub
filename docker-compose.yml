@@ -1,0 +1,21 @@
+# notify-hub docker compose 部署文件
+# 用法：把本文件放到任意目录（如 /opt/notify-hub），在同目录执行：
+#   docker compose up -d
+# 数据（SQLite、日志、master.key、初始令牌）持久化在 ./data，挂载到容器 /data。
+services:
+  notify-hub:
+    # 镜像由 GitHub Actions 在 Release 后自动构建，支持 linux/amd64 与 linux/arm64
+    # 可按需固定版本，如 ghcr.io/cjsen/notify-hub:v0.9.10
+    image: ghcr.io/cjsen/notify-hub:latest
+    container_name: notify-hub
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+    # 可选环境变量，按需取消注释：
+    # environment:
+    #   NH_TRUST_PROXY: "1"        # 前面有 nginx 等反向代理时开启，信任 X-Forwarded-* 头
+    #   NH_LISTEN: "0.0.0.0:8080"  # 容器内监听地址，默认已是此值
+    #   NH_DATA_DIR: "/data"       # 数据目录，默认已是此值
+    #   NH_MASTER_KEY: ""          # base64 编码的 32 字节主密钥；留空则用 /data/master.key

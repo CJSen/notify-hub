@@ -1,0 +1,139 @@
+name: Docker Image
+
+# 等 Release 产物产好后再构建镜像：直接下载 Release 里已编译好的 Linux 二进制，
+# 不再重复跑 Go 编译，镜像内二进制与 Release 资产字节一致。
+on:
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要打包的 Release 标签（留空则用 VERSION 文件推导，例：v0.9.10）"
+        required: false
+        type: string
+      push:
+        description: "推送到 GHCR（取消勾选则只验证镜像能否构建）"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-image:
+    # Release workflow 失败时不构建
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出发布对应的代码（仅用于读取 VERSION）
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+
+      - name: 解析版本、镜像名与推送策略
+        env:
+          DISPATCH_TAG: ${{ inputs.tag }}
+          DISPATCH_PUSH: ${{ inputs.push }}
+        run: |
+          set -euo pipefail
+          raw_version="$(tr -d '[:space:]' < VERSION)"
+          if [ -z "$raw_version" ]; then
+            echo "::error::VERSION 文件为空"
+            exit 1
+          fi
+
+          tag="$raw_version"
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ -n "${DISPATCH_TAG}" ]; then
+            tag="${DISPATCH_TAG}"
+          fi
+          # Release 标签必须与 VERSION 一致（release.yml 的发布约束）
+          if [ "${tag#v}" != "${raw_version#v}" ]; then
+            echo "::error::标签 ${tag} 与 VERSION（${raw_version}）不一致"
+            exit 1
+          fi
+
+          # GHCR 镜像名必须全小写
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+
+          # 预发布版本（vX.Y.Z-xxx）不打 latest，与 Release 的 prerelease 规则一致
+          push_latest="true"
+          case "$raw_version" in
+            *-*) push_latest="false" ;;
+          esac
+
+          push_image="true"
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ "${DISPATCH_PUSH}" != "true" ]; then
+            push_image="false"
+          fi
+
+          {
+            echo "RELEASE_TAG=${tag}"
+            echo "APP_VERSION=${raw_version}"
+            echo "IMAGE=${image}"
+            echo "PUSH_LATEST=${push_latest}"
+            echo "PUSH_IMAGE=${push_image}"
+          } >> "$GITHUB_ENV"
+          echo "标签：${tag}  VERSION：${raw_version}  镜像：${image}  latest：${push_latest}  推送：${push_image}"
+
+      - name: 从 Release 下载并解压 Linux 二进制（amd64 / arm64）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p dl docker-bin
+          gh release download "${RELEASE_TAG}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --pattern "notify-hub-${APP_VERSION}-linux-amd64.tar.gz" \
+            --pattern "notify-hub-${APP_VERSION}-linux-arm64.tar.gz" \
+            --dir dl --clobber
+          for arch in amd64 arm64; do
+            archive="dl/notify-hub-${APP_VERSION}-linux-${arch}.tar.gz"
+            [ -f "$archive" ] || { echo "::error::Release ${RELEASE_TAG} 缺少资产 $archive"; exit 1; }
+            tar -xzf "$archive" -C dl
+            bin="dl/notify-hub-${APP_VERSION}-linux-${arch}"
+            [ -f "$bin" ] || { echo "::error::压缩包内未找到 $bin"; exit 1; }
+            cp "$bin" "docker-bin/notify-hub-${arch}"
+          done
+          ls -lh docker-bin
+
+      - name: 安装 QEMU（多架构构建）
+        uses: docker/setup-qemu-action@v3
+
+      - name: 安装 Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: 登录 GHCR
+        if: github.event_name != 'workflow_dispatch' || inputs.push
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 构建并推送镜像（linux/amd64 + linux/arm64）
+        env:
+          REVISION: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          tags=(--tag "${IMAGE}:${APP_VERSION}")
+          if [ "${PUSH_LATEST}" = "true" ]; then
+            tags+=(--tag "${IMAGE}:latest")
+          fi
+          if [ "${PUSH_IMAGE}" = "true" ]; then
+            tags+=(--push)
+          fi
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --file Dockerfile \
+            --build-arg "VERSION=${APP_VERSION}" \
+            --label "org.opencontainers.image.revision=${REVISION}" \
+            --provenance=false \
+            "${tags[@]}" \
+            .

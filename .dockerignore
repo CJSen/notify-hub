@@ -1,0 +1,15 @@
+# 构建镜像只需要源码与交叉编译产物 docker-bin/，其余一律不进构建上下文
+.git
+.github
+.workbuddy
+data
+docs
+scripts
+nh-test
+dist
+*.md
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
+notify-hub
