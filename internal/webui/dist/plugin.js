@@ -320,6 +320,81 @@
     if (window.self !== window.top) box.style.display = 'none';
   };
 
+  /* ---------------- 插件品牌（图标 + 本地化名称） ---------------- */
+
+  // 顶部徽标与名称统一由公共脚本填充：
+  // - 名称来自 /admin/api/providers?lang=，跟随控制台语言，不再由各插件手写中文；
+  // - 徽标用插件自带的 <name>.svg（文件名与插件名一致，CI 有校验），失败时退回简称文字。
+  // 规则与主控 app.js 的 inlineSvgFrom 一致：解析成内联 <svg>，保留 currentColor 配色，
+  // 剔除脚本、foreignObject 与事件属性，避免插件资源往自身页面注入可执行内容。
+
+  const inlineSvg = (text) => {
+    let doc;
+    try { doc = new DOMParser().parseFromString(text, 'image/svg+xml'); } catch (_) { return ''; }
+    if (!doc || doc.querySelector('parsererror')) return '';
+    const root = doc.documentElement;
+    if (!root || root.nodeName.toLowerCase() !== 'svg') return '';
+    const src = doc.querySelector('symbol') || root;
+    let viewBox = src.getAttribute('viewBox') || root.getAttribute('viewBox') || '';
+    if (!viewBox) {
+      const w = parseFloat(src.getAttribute('width') || root.getAttribute('width')) || 0;
+      const h = parseFloat(src.getAttribute('height') || root.getAttribute('height')) || 0;
+      if (w > 0 && h > 0) viewBox = '0 0 ' + w + ' ' + h;
+    }
+    if (!viewBox) return '';
+    src.querySelectorAll('script, foreignObject').forEach((n) => n.remove());
+    src.querySelectorAll('*').forEach((el) => {
+      Array.from(el.attributes).forEach((a) => {
+        const n = a.name.toLowerCase();
+        if (n.startsWith('on') || ((n === 'href' || n === 'xlink:href') && /^\s*javascript:/i.test(a.value))) {
+          el.removeAttribute(a.name);
+        }
+      });
+    });
+    const PRESENT = ['fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'clip-rule'];
+    const attrs = PRESENT.map((a) => {
+      const v = src.getAttribute(a);
+      return v === null ? '' : ` ${a}="${NH.esc(v)}"`;
+    }).join('');
+    const body = Array.from(src.childNodes).map((n) => (n.nodeType === 1 ? n.outerHTML : '')).join('');
+    if (!body) return '';
+    return `<svg class="i" viewBox="${NH.esc(viewBox)}" aria-hidden="true" focusable="false"${attrs}>${body}</svg>`;
+  };
+
+  const mountBrand = async () => {
+    if (!NH.provider) return;
+    const lang = typeof window.NH_LANG === 'function' ? window.NH_LANG() : 'zh';
+    let meta = null;
+    try {
+      const list = await NH.request('/admin/api/providers?lang=' + encodeURIComponent(lang));
+      meta = ((list && list.providers) || []).find((p) => p.name === NH.provider) || null;
+    } catch (_) { return; }
+    if (!meta) return;
+
+    const name = meta.display_name || meta.name || NH.provider;
+    const h1 = NH.qs('.plg-title h1');
+    if (h1 && meta.display_name) h1.textContent = meta.display_name;
+    if (meta.display_name) document.title = meta.display_name + ' · notify-hub';
+    const ver = NH.qs('#plg-ver');
+    if (ver && meta.version) ver.textContent = 'v' + meta.version;
+
+    const badge = NH.qs('.plg-title .tbadge');
+    if (!badge) return;
+    badge.title = name;
+    const base = meta.admin_url || ('/admin/providers/' + encodeURIComponent(NH.provider) + '/');
+    const url = base.replace(/\/$/, '') + '/' + encodeURIComponent(NH.provider) + '.svg';
+    try {
+      const res = await fetch(url, { credentials: 'same-origin' });
+      const svg = res.ok ? inlineSvg(await res.text()) : '';
+      if (svg) {
+        badge.className = 'tbadge tbadge--icon';
+        badge.innerHTML = svg;
+        return;
+      }
+    } catch (_) { /* 落到文字简称兜底 */ }
+    badge.textContent = meta.short_name || name;
+  };
+
   /* ---------------- 查看文档（公共注入） ---------------- */
 
   // 「新增通道」抽屉右上角的文档入口过去由每个插件的 index.html 各写一份，
@@ -343,7 +418,7 @@
     else head.appendChild(link);
   };
 
-  const mountAll = () => { mountLang(); mountDocLink(); };
+  const mountAll = () => { mountLang(); mountDocLink(); mountBrand(); };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', mountAll);
   } else {

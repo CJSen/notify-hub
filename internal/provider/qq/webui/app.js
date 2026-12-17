@@ -39,12 +39,6 @@ async function boot() {
     const list = await api('/providers');
     state.meta = (list.providers || []).find((p) => p.name === NH.provider) || null;
   } catch (_) { /* 元数据只是展示用 */ }
-  if (state.meta) {
-    qs('#plg-ver').textContent = 'v' + (state.meta.version || '');
-    document.title = `${state.meta.display_name} · notify-hub`;
-    if (state.meta.short_name) qs('.plg-title .tbadge').textContent = state.meta.short_name;
-    if (state.meta.display_name) qs('.plg-title h1').textContent = state.meta.display_name;
-  }
   await loadAll();
   NH.openFromQuery(openForm);
 }
