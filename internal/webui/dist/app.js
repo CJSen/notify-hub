@@ -1437,6 +1437,83 @@ async function viewToken(host) {
   const t = await api('/token');
   const origin = location.origin;
   let plain = '';
+  const getPlain = async () => {
+    if (!plain) {
+      const r = await api('/token/reveal', { method: 'POST', body: {} });
+      plain = r.token;
+    }
+    return plain;
+  };
+  // 示例需要内置 Token，进入页面时取一次明文（写入一次查看审计）
+  if (t.set) { try { await getPlain(); } catch (_) { /* 取不到时用占位符 */ } }
+  const tok = plain || 'YOUR_TOKEN';
+  const exApiUrl = `${origin}/api/v1/notify`;
+  const exApiPlain = `POST ${exApiUrl}`;
+  const exAuth = `Bearer ${tok}`;
+  const exFields = [
+    ['target', 'ops'],
+    ['title', $t('构建失败')],
+    ['content', `${$t('仓库: demo-api')}\n${$t('分支: main')}\n${$t('耗时: 2m14s')}`],
+    ['link', 'https://ci.example.com/build/1287'],
+    ['wait', 'high'],
+  ];
+  const jq = (v) => JSON.stringify(v);
+  const exHeadersPlain = `{
+  "Authorization": ${jq(exAuth)},
+  "Content-Type": "application/json",
+  "X-Source": "ci"
+}`;
+  const exPayloadPlain = '{\n' + exFields.map(([k, v]) => `  ${jq(k)}: ${jq(v)}`).join(',\n') + '\n}';
+  const exJsonPlain = `{
+  "api": ${jq(exApiPlain)},
+  "headers": {
+    "Authorization": ${jq(exAuth)},
+    "Content-Type": "application/json",
+    "X-Source": "ci"
+  },
+  "payload": {
+${exFields.map(([k, v]) => `    ${jq(k)}: ${jq(v)}`).join(',\n')}
+  }
+}`;
+  const exJsonHtml = `{
+  <span class="k">"api"</span>: <span class="s">${esc(jq(exApiPlain))}</span>,
+  <span class="k">"headers"</span>: {
+    <span class="k">"Authorization"</span>: <span class="s">${esc(jq(exAuth))}</span>,
+    <span class="k">"Content-Type"</span>: <span class="s">"application/json"</span>,
+    <span class="k">"X-Source"</span>: <span class="s">"ci"</span>
+  },
+  <span class="k">"payload"</span>: {
+${exFields.map(([k, v]) => `    <span class="k">${esc(jq(k))}</span>: <span class="s">${esc(jq(v))}</span>`).join(',\n')}
+  }
+}`;
+  const exPyPlain = `import requests
+
+resp = requests.post(
+    "${exApiUrl}",
+    headers={
+        "Authorization": "Bearer ${tok}",
+        "Content-Type": "application/json",
+        "X-Source": "ci",
+    },
+    json={
+${exFields.map(([k, v]) => `        ${jq(k)}: ${jq(v)},`).join('\n')}
+    },
+    timeout=40,
+)
+print(resp.status_code, resp.text)`;
+  const exPayloadHtml = '{\n' + exFields.map(([k, v]) => `  <span class="k">${esc(jq(k))}</span>: <span class="s">${esc(jq(v))}</span>`).join(',\n') + '\n}';
+  const exCurlPlain = `export NH_TOKEN='${tok}'
+curl -X POST ${exApiUrl} \\
+  -H "Authorization: Bearer $NH_TOKEN" \\
+  -H "Content-Type: application/json" \\
+  -H "X-Source: ci" \\
+  -d '${exPayloadPlain}'`;
+  const exCurlHtml = `<span class="k">export</span> NH_TOKEN=<span class="s">'${esc(tok)}'</span>
+<span class="k">curl</span> -X POST ${esc(exApiUrl)} \\
+  -H <span class="s">"Authorization: Bearer $NH_TOKEN"</span> \\
+  -H <span class="s">"Content-Type: application/json"</span> \\
+  -H <span class="s">"X-Source: ci"</span> \\
+  -d '${exPayloadHtml}'`;
   host.innerHTML = `<section class="view on">
     ${pageHead({ eyebrow: $t('配置 / Token'), title: $t('Token 与调用'), sub: $t('一份 Token 管住谁能调用，一个端点吸收所有平台差异。下面的字段、响应与错误码就是完整契约。'),
       actions: `<a class="btn btn-line" href="#/platforms">${icon('i-plug')}${$t('平台接入')}</a>` })}
@@ -1446,7 +1523,7 @@ async function viewToken(host) {
         <div class="card-body">
           <div class="tok-row">
             <div class="tok-box">
-              <span class="tok-val mono" id="tk-val" role="button" tabindex="0" title="${$t('点击复制 Token（含 Bearer 前缀）')}"><span class="tok-pre">Bearer </span><span id="tk-body">${esc(t.masked)}</span></span>
+              <span class="tok-val mono" id="tk-val" role="button" tabindex="0" title="${$t('点击复制 Token')}"><span id="tk-body">${esc(t.masked)}</span></span>
               <span class="tok-acts">
                 <button class="icon-btn" id="tk-eye" type="button" title="${$t('显示 Token')}" aria-label="${$t('显示 Token')}" aria-pressed="false"${t.set ? '' : ' disabled'}>${icon('i-eye')}</button>
                 <button class="icon-btn" id="tk-copy" type="button" title="${$t('复制 Token')}" aria-label="${$t('复制 Token')}"${t.set ? '' : ' disabled'}>${icon('i-copy')}</button>
@@ -1455,7 +1532,7 @@ async function viewToken(host) {
             <button class="btn btn-line" id="tk-env" type="button" title="${$t('复制 export NH_TOKEN=\'nh_…\'')}"${t.set ? '' : ' disabled'}>${icon('i-key')}${$t('复制 export')}</button>
             <button class="btn btn-danger" id="tk-reset">${icon('i-refresh')}${$t('重置 Token')}</button>
           </div>
-          <p class="hint" style="margin-top:8px">${$t('默认隐藏；点眼睛显示明文，点 Token 本体或右侧复制按钮均可复制，复制内容为完整的 <span class="mono" style="font-size:11px">Bearer nh_…</span>，可直接用作 <span class="mono" style="font-size:11px">Authorization</span> 头的值。点「复制 export」得到 <span class="mono" style="font-size:11px">export NH_TOKEN=\'nh_…\'</span>（裸 token），配合 <span class="mono" style="font-size:11px">Authorization: Bearer $NH_TOKEN</span> 直接可用。每次查看明文都会写入审计日志。')}</p>
+          <p class="hint" style="margin-top:8px">${$t('默认隐藏；点眼睛显示明文，点 Token 本体即可复制裸 Token（不含 <span class="mono" style="font-size:11px">Bearer </span> 前缀）。点「复制 export」得到 <span class="mono" style="font-size:11px">export NH_TOKEN=\'nh_…\'</span>。每次查看明文都会写入审计日志。')}</p>
           <div class="hr"></div>
           <div class="grid g4" style="gap:18px">
             <div><div class="kpi-t">${$t('创建时间')}</div><div style="font-size:13px;font-weight:550;margin-top:5px">${t.created_at ? fmtFull(t.created_at) : '—'}</div>
@@ -1478,13 +1555,26 @@ async function viewToken(host) {
       <div class="split" style="margin-top:14px;grid-template-columns:minmax(0,1fr) 260px">
         <div class="stack">
           <div class="card"><div class="card-head"><h3>${$t('调用示例')}</h3><span class="sub">POST /api/v1/notify</span>
-            <div class="r"><button class="btn btn-quiet btn-sm" data-copy-el="tk-curl">${$t('复制')}</button></div></div>
-            <div class="card-body"><div class="code" id="tk-curl"><span class="k">curl</span> -X POST ${esc(origin)}/api/v1/notify \\
-  -H <span class="s">"Authorization: Bearer $NH_TOKEN"</span> \\
-  -H <span class="s">"Content-Type: application/json"</span> \\
-  -H <span class="s">"X-Source: ci"</span> \\
-  -d <span class="s">'{\n    "target": "ops",\n    "title": "${$t('构建失败')}",\n    "content": "${$t('仓库: demo-api')}\\n${$t('分支: main')}\\n${$t('耗时: 2m14s')}",\n    "link": "https://ci.example.com/build/1287",\n    "wait": "high"\n  }'</span></div>
-              <p class="hint" style="margin-top:10px">${$t('先点上方「复制 export」把 <span class="mono" style="font-size:11px">NH_TOKEN</span> 写进当前 shell，示例可直接跑。target 不用说明是通道还是分组，系统按命名空间自动识别；写组名则向组内所有启用通道并发投递。')}</p></div></div>
+            <div class="r">
+              <div class="seg" id="tk-ex-tabs" role="tablist">
+                <button type="button" role="tab" data-ex="json" aria-selected="false" aria-controls="tk-ex">JSON</button>
+                <button type="button" role="tab" data-ex="curl" aria-selected="true" aria-controls="tk-ex" class="on">curl</button>
+                <button type="button" role="tab" data-ex="python" aria-selected="false" aria-controls="tk-ex">Python</button>
+              </div>
+            </div></div>
+            <div class="card-body"><div class="code" id="tk-ex" role="tabpanel"></div>
+              <div class="inline" style="gap:6px;margin-top:8px;flex-wrap:wrap;justify-content:space-between;width:100%">
+                <button type="button" class="btn btn-line btn-sm" id="tk-ex-copy" data-copy="${copyAttr(exCurlPlain)}">${$t('复制')}</button>
+                <div class="inline" style="gap:6px;flex-wrap:wrap">
+                  <button type="button" class="btn btn-line btn-sm" id="tk-ex-token"${t.set ? '' : ' disabled'}>${$t('复制 Token')}</button>
+                  <button type="button" class="btn btn-line btn-sm" data-copy="${copyAttr(exApiUrl)}">${$t('复制接口 URL')}</button>
+                  <div class="inline" id="tk-ex-json-parts" style="gap:6px">
+                    <button type="button" class="btn btn-line btn-sm" data-copy="${copyAttr(exHeadersPlain)}">${$t('复制 headers')}</button>
+                    <button type="button" class="btn btn-line btn-sm" data-copy="${copyAttr(exPayloadPlain)}">${$t('复制 payload')}</button>
+                  </div>
+                </div>
+              </div>
+              <p class="hint" style="margin-top:10px">${$t('示例已内置当前 Token，可整段复制直接运行。target 不用说明是通道还是分组，系统按命名空间自动识别；写组名则向组内所有启用通道并发投递。')}</p></div></div>
 
           <div class="card"><div class="card-head"><h3>${$t('请求字段')}</h3></div>
             <div class="tbl-wrap"><table class="tbl"><thead><tr><th style="width:18%">${$t('字段')}</th><th style="width:14%">${$t('类型')}</th><th style="width:10%">${$t('必填')}</th><th>${$t('说明')}</th></tr></thead>
@@ -1552,17 +1642,29 @@ async function viewToken(host) {
       </div>
     </div></div></section>`;
 
+  const exCode = $('#tk-ex');
+  const exCopy = $('#tk-ex-copy');
+  const exJsonParts = $('#tk-ex-json-parts');
+  const exTabs = $$('#tk-ex-tabs [data-ex]');
+  const exPanels = { json: [exJsonHtml, exJsonPlain], curl: [exCurlHtml, exCurlPlain], python: [esc(exPyPlain), exPyPlain] };
+  const setExTab = (name) => {
+    const [html, text] = exPanels[name] || exPanels.curl;
+    exCode.innerHTML = html;
+    exCopy.dataset.copy = text;
+    exJsonParts.hidden = name !== 'json';
+    exTabs.forEach((b) => {
+      const on = b.dataset.ex === name;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  };
+  exTabs.forEach((b) => b.addEventListener('click', () => setExTab(b.dataset.ex)));
+  setExTab('curl');
+
   const tkVal = $('#tk-val');
   const tkBody = $('#tk-body');
   const tkEye = $('#tk-eye');
   const revealed = { on: false };
-  const getPlain = async () => {
-    if (!plain) {
-      const r = await api('/token/reveal', { method: 'POST', body: {} });
-      plain = r.token;
-    }
-    return plain;
-  };
   const show = (on) => {
     revealed.on = on;
     tkBody.textContent = on ? plain : t.masked;
@@ -1577,16 +1679,17 @@ async function viewToken(host) {
     try { await getPlain(); show(true); }
     catch (e) { toast(e.message, 'err'); }
   };
-  // 复制始终带 Bearer 前缀，粘贴即可作为 Authorization 头使用
+  // 只复制裸 Token，不带 Bearer 前缀
   const copy = async () => {
-    try { copyText('Bearer ' + (await getPlain())); }
+    try { copyText(await getPlain()); }
     catch (e) { toast(e.message, 'err'); }
   };
   tkEye.addEventListener('click', toggle);
   tkVal.addEventListener('click', copy);
   tkVal.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copy(); } });
   $('#tk-copy').addEventListener('click', copy);
-  // 复制环境变量：裸 token，供 curl -H "Authorization: Bearer $NH_TOKEN" 直接引用
+  $('#tk-ex-token').addEventListener('click', copy);
+  // 复制环境变量：裸 token，供 curl 示例直接引用
   $('#tk-env').addEventListener('click', async () => {
     try { copyText(`export NH_TOKEN='${await getPlain()}'`); }
     catch (e) { toast(e.message, 'err'); }
@@ -1598,9 +1701,9 @@ async function viewToken(host) {
       const r = await api('/token/reset', { method: 'POST', body: { confirm: 'RESET' } });
       plain = '';
       closeModals();
-      $('#reveal-token').textContent = 'Bearer ' + r.token;
-      $('#reveal-copy').onclick = () => copyText('Bearer ' + r.token);
-      // .txt 保留裸 token（供脚本落盘），复制与展示为完整 Bearer 值
+      $('#reveal-token').textContent = r.token;
+      $('#reveal-copy').onclick = () => copyText(r.token);
+      // .txt 保留裸 token（供脚本落盘）
       $('#reveal-download').onclick = () => downloadText('notify-hub-token.txt', r.token + '\n');
       openModal('md-reveal');
       toast($t('Token 已重置，旧值立即失效'), 'warn');
