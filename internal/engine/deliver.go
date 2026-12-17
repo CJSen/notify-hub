@@ -31,6 +31,7 @@ func (e *Engine) deliverChannel(ctx context.Context, snap *Snapshot, ch *model.C
 		base.Status = model.DeliveryFailed
 		base.ErrorCode = model.ErrCodeConfigError
 		base.ErrorMsg = "未注册的通道类型: " + ch.Type
+		e.logDeliverFail(ch, 1, base)
 		return []model.Delivery{base}
 	}
 	if err := sender.Validate(ch.Config); err != nil {
@@ -38,6 +39,7 @@ func (e *Engine) deliverChannel(ctx context.Context, snap *Snapshot, ch *model.C
 		base.Status = model.DeliveryFailed
 		base.ErrorCode = model.ErrCodeConfigError
 		base.ErrorMsg = err.Error()
+		e.logDeliverFail(ch, 1, base)
 		return []model.Delivery{base}
 	}
 
@@ -63,7 +65,9 @@ func (e *Engine) deliverChannel(ctx context.Context, snap *Snapshot, ch *model.C
 	var out []model.Delivery
 	for attempt := 1; ; attempt++ {
 		if bctx.Err() != nil {
-			out = append(out, budgetRecord(base, attempt))
+			d := budgetRecord(base, attempt)
+			e.logDeliverFail(ch, attempt, d)
+			out = append(out, d)
 			return out
 		}
 		waitFor := wait
@@ -91,13 +95,16 @@ func (e *Engine) deliverChannel(ctx context.Context, snap *Snapshot, ch *model.C
 			d.ErrorCode = model.ErrCodeThrottled
 			d.ErrorMsg = fmt.Sprintf("本地令牌桶已空（等待 %dms 仍无令牌）", waited.Milliseconds())
 			d.LatencyMS = waited.Milliseconds()
+			e.logDeliverFail(ch, attempt, d)
 			out = append(out, d)
 			return out
 		}
 
 		remain := time.Until(deadline)
 		if remain <= 0 {
-			out = append(out, budgetRecord(base, attempt))
+			d := budgetRecord(base, attempt)
+			e.logDeliverFail(ch, attempt, d)
+			out = append(out, d)
 			return out
 		}
 		attemptTimeout := timeout
@@ -117,6 +124,9 @@ func (e *Engine) deliverChannel(ctx context.Context, snap *Snapshot, ch *model.C
 			d.Truncated = res.Truncated
 			d.LatencyMS = lat
 			out = append(out, d)
+			e.log.Debug("通道投递成功", "channel", ch.Name, "channel_type", ch.Type,
+				"attempt", attempt, "latency_ms", lat, "platform_msg_id", res.PlatformMsgID,
+				"truncated", res.Truncated)
 			return out
 		}
 
@@ -131,6 +141,7 @@ func (e *Engine) deliverChannel(ctx context.Context, snap *Snapshot, ch *model.C
 		if errors.As(err, &ae) {
 			d.HTTPStatus = ae.HTTPStatus
 		}
+		e.logDeliverFail(ch, attempt, d)
 		out = append(out, d)
 
 		// 不可重试（config / invalid / content）立即终态（FR-05 错误分类表）
@@ -147,6 +158,8 @@ func (e *Engine) deliverChannel(ctx context.Context, snap *Snapshot, ch *model.C
 		}
 		if time.Until(deadline) <= backoff {
 			out[len(out)-1].ErrorCode = model.ErrCodeBudget
+			e.log.Warn("通道投递重试预算不足，放弃重试", "channel", ch.Name, "channel_type", ch.Type,
+				"attempt", attempt, "error_code", model.ErrCodeBudget)
 			return out
 		}
 		timer := time.NewTimer(backoff)
@@ -154,9 +167,25 @@ func (e *Engine) deliverChannel(ctx context.Context, snap *Snapshot, ch *model.C
 		case <-bctx.Done():
 			timer.Stop()
 			out[len(out)-1].ErrorCode = model.ErrCodeBudget
+			e.log.Warn("通道投递重试预算不足，放弃重试", "channel", ch.Name, "channel_type", ch.Type,
+				"attempt", attempt, "error_code", model.ErrCodeBudget)
 			return out
 		case <-timer.C:
 		}
+	}
+}
+
+// logDeliverFail 记录单次通道投递失败；Warn 携带摘要（截断），Debug 保留完整错误文本。
+// 只记录元信息与错误，不打印消息正文。
+func (e *Engine) logDeliverFail(ch *model.Channel, attempt int, d model.Delivery) {
+	e.log.Warn("通道投递失败",
+		"channel", ch.Name, "channel_type", ch.Type, "attempt", attempt,
+		"error_code", d.ErrorCode, "http_status", d.HTTPStatus,
+		"latency_ms", d.LatencyMS, "err", clipLog(d.ErrorMsg, 300))
+	if d.ErrorMsg != "" {
+		e.log.Debug("通道投递原始错误",
+			"channel", ch.Name, "channel_type", ch.Type, "attempt", attempt,
+			"error_code", d.ErrorCode, "http_status", d.HTTPStatus, "err", d.ErrorMsg)
 	}
 }
 

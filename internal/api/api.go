@@ -129,6 +129,8 @@ func (s *Server) handleNotify(w http.ResponseWriter, r *http.Request) {
 
 	// 1) Content-Type 与体积（BR-01-01/03）
 	if !isJSON(r.Header.Get("Content-Type")) {
+		s.log.Warn("请求被拒", "reason", "invalid_content_type", "ip", ip,
+			"content_type", truncateRunes(r.Header.Get("Content-Type"), 64))
 		writeErr(w, 400, codeBadJSON, "invalid json body")
 		return
 	}
@@ -140,17 +142,21 @@ func (s *Server) handleNotify(w http.ResponseWriter, r *http.Request) {
 
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
 	if err != nil {
+		s.log.Warn("请求被拒", "reason", "read_body_failed", "ip", ip, "errcode", codeBadJSON)
 		writeErr(w, 400, codeBadJSON, "invalid json body")
 		return
 	}
 	var body notifyBody
 	if err := json.Unmarshal(raw, &body); err != nil {
+		s.log.Warn("请求被拒", "reason", "invalid_json", "ip", ip, "errcode", codeBadJSON)
 		writeErr(w, 400, codeBadJSON, "invalid json body")
 		return
 	}
 
 	req, out := validate(&body, s.clientIP(r), r.UserAgent(), r.Header.Get("X-Source"))
 	if out != nil {
+		s.log.Warn("请求参数校验失败", "errcode", out.ErrCode, "errmsg", out.ErrMsg,
+			"target", truncateRunes(body.Target, 64), "ip", ip)
 		writeOut(w, *out)
 		return
 	}
@@ -210,6 +216,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request, ip string) (e
 	token, ok := parseBearer(header)
 	if !ok {
 		s.guard.fail(ip, now)
+		s.log.Warn("鉴权失败", "reason", "missing_authorization", "ip", ip, "ua", r.UserAgent())
 		return engine.Outcome{Status: 401, ErrCode: codeNoAuth, ErrMsg: "missing authorization"}, false
 	}
 	if !verifyToken(token, s.eng.Snapshot().Settings.CallTokenHash) {
@@ -369,6 +376,15 @@ func tokenPrefix(t string) string {
 		return t[:6] + "***"
 	}
 	return "***"
+}
+
+// truncateRunes 把用户可控的日志字段裁到固定长度，避免超长输入刷日志。
+func truncateRunes(s string, max int) string {
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return string(r[:max]) + "…"
 }
 
 // trustProxyEnabled 以 settings 为唯一事实源（热加载），构造参数只作快照未就绪时的兜底。

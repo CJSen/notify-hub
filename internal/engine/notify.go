@@ -97,16 +97,22 @@ func (e *Engine) Notify(ctx context.Context, req Request) Outcome {
 	// 6) 解析 target（单次主键查询，BR-01-04）
 	ref, found := snap.Targets[strings.ToLower(strings.TrimSpace(req.Target))]
 	if !found {
+		e.log.Warn("target 不存在", "target", clipLog(req.Target, 64),
+			"source_ip", req.SourceIP, "source", req.Source, "kind", kind)
 		return Outcome{Status: 404, ErrCode: CodeTargetNotFound, ErrMsg: "target not found"}
 	}
 	targets, disabled := resolveChannels(snap, ref)
 	if len(req.OnlyChannelIDs) > 0 {
 		targets, disabled = filterChannels(targets, disabled, req.OnlyChannelIDs)
 		if len(targets) == 0 && len(disabled) == 0 {
+			e.log.Warn("target 指定通道不存在", "target", clipLog(req.Target, 64),
+				"only_channels", len(req.OnlyChannelIDs), "source_ip", req.SourceIP)
 			return Outcome{Status: 404, ErrCode: CodeTargetNotFound, ErrMsg: "target channel not found"}
 		}
 	}
 	if len(targets) == 0 {
+		e.log.Warn("target 无可投递通道", "target", clipLog(req.Target, 64),
+			"disabled", len(disabled), "source_ip", req.SourceIP)
 		return Outcome{Status: 404, ErrCode: CodeNoEnabled, ErrMsg: "group has no enabled channel"}
 	}
 
@@ -410,8 +416,7 @@ func joinNames(names []string, limit int) string {
 	return b.String()
 }
 
-func fallbackSummary(ds []model.Delivery) string {
-	for i := len(ds) - 1; i >= 0; i-- {
+func fallbackSummary(ds []model.Delivery) string {	for i := len(ds) - 1; i >= 0; i-- {
 		if ds[i].Phase != model.PhaseFallback {
 			continue
 		}
@@ -434,4 +439,13 @@ func fallbackSummary(ds []model.Delivery) string {
 		return s
 	}
 	return "unavailable"
+}
+
+// clipLog 截断用户可控字段，避免超长输入刷日志。
+func clipLog(s string, max int) string {
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return string(r[:max]) + "…"
 }
