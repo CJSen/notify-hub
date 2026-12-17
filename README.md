@@ -15,14 +15,55 @@
 
 ## 快速开始
 
-从 [Releases](https://github.com/CJSen/notify-hub/releases) 下载对应平台的压缩包，或从源码构建：
+任选一种方式：Docker（服务器推荐）、从 [Releases](https://github.com/CJSen/notify-hub/releases) 下载压缩包，或从源码构建。
+
+### Docker
+
+镜像 `ghcr.io/cjsen/notify-hub:latest`（`linux/amd64` + `linux/arm64`），每次 Release 后由 GitHub Actions 自动构建推送。
+
+`docker run`：
+
+```bash
+docker run -d \
+  --name notify-hub \
+  --restart unless-stopped \
+  -p 8080:8080 \
+  -v "$(pwd)/data:/data" \
+  ghcr.io/cjsen/notify-hub:latest
+```
+
+`docker compose`（可直接使用仓库根目录的 [`docker-compose.yml`](./docker-compose.yml)）：
+
+```yaml
+services:
+  notify-hub:
+    image: ghcr.io/cjsen/notify-hub:latest
+    container_name: notify-hub
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
+```
+
+```bash
+docker compose up -d
+```
+
+数据持久化在宿主 `./data`（容器内 `/data`）；镜像已内置 `NH_DATA_DIR=/data`、`NH_LISTEN=0.0.0.0:8080`，无需再写 `entrypoint` 或挂载二进制。前面有 nginx 反代时追加环境变量 `NH_TRUST_PROXY=1`。镜像基于 `scratch`，容器内没有 shell，查看数据文件请直接在宿主的 `./data` 目录操作。
+
+### 二进制 / 源码构建
+
+从 Releases 下载对应平台的压缩包，或从源码构建：
 
 ```bash
 make build          # 产出 ./notify-hub
 ./notify-hub serve  # 默认监听 0.0.0.0:8080
 ```
 
-首次启动会打印两项信息，务必保存：
+### 首次启动
+
+首次启动会打印两项信息，务必保存（二进制方式写在运行目录的 `data/`，Docker 方式写在宿主的 `./data/`）：
 
 ```
 WebUI 尚未初始化，请打开根路径完成创建管理员密码
@@ -103,7 +144,7 @@ make linux ARCHS=arm64            # 指定架构
 ./build.sh -p linux/amd64 -p windows/arm64 --no-archive -o /tmp/out
 ```
 
-版本号唯一真源是根目录 `VERSION` 文件，构建时自动同步到 `internal/api/version_gen.go`。把 `VERSION` 改成新版本并打上同名 tag（如 `v1.2.3`），GitHub Actions 会自动构建 6 个平台并发布 Release。
+版本号唯一真源是根目录 `VERSION` 文件，构建时自动同步到 `internal/api/version_gen.go`。把 `VERSION` 改成新版本并打上同名 tag（如 `v1.2.3`），GitHub Actions 会自动构建 6 个平台并发布 Release，随后基于 Release 中的 Linux 二进制构建多架构镜像推送到 GHCR（`ghcr.io/cjsen/notify-hub`）。
 
 ## 配置
 
