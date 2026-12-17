@@ -5,6 +5,7 @@
 package provider
 
 import (
+	"notifyhub/internal/provider/bark"
 	"notifyhub/internal/provider/contract"
 	"notifyhub/internal/provider/dingtalk"
 	"notifyhub/internal/provider/discord"
@@ -19,6 +20,7 @@ import (
 // RegisterAll 按目录名顺序注册全部 Provider；env 由主程序注入。
 func RegisterAll(reg *registry.Registry, env *contract.Env) error {
 	all := []contract.Provider{
+		bark.New(env),
 		dingtalk.New(env),
 		discord.New(env),
 		email_smtp.New(env),

@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>接入 Bark · notify-hub 文档</title>
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/docs/docs.css">
+</head>
+<body class="doc" data-title-en="Bark | notify-hub Docs">
+<header class="doc-top">
+  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg><span data-i18n="返回控制台">返回控制台</span></a>
+  <span class="brand" data-i18n="notify-hub 文档">notify-hub 文档</span>
+  <span class="sp"></span>
+  <div id="doc-lang"></div>
+  <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">GitHub ↗</a>
+</header>
+<div class="doc-shell">
+  <aside class="doc-side"><div id="doc-nav"></div></aside>
+  <main class="doc-main">
+    <section data-doc-lang="zh">
+    <span class="doc-tag">渠道平台 · bark</span>
+    <h1>接入 Bark</h1>
+    <p class="doc-lead">Bark 是开源的 iOS 推送工具：在 iPhone 安装 Bark App，复制推送地址里的 Key 填进 notify-hub，就能把通知推到手机与 Apple Watch。</p>
+
+    <h2>能力概览</h2>
+    <table>
+      <thead><tr><th>项目</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>投递方向</td><td>主动推送；JSON POST 到 <code>&lt;server_url&gt;/push</code></td></tr>
+        <tr><td>消息格式</td><td><code>title</code> 作为通知标题，正文（<code>content</code> + 末尾 <code>link</code>）写入 <code>body</code>；可带分组、铃声、级别与点击跳转</td></tr>
+        <tr><td>单条上限</td><td>正文 1000 字符，超出自动截断；APNs 整包载荷上限 4KB，按 UTF-8 多字节留了余量</td></tr>
+        <tr><td>本地限流</td><td>60 条/分/设备 Key（官方无明确频控；自建 bark-server 无限制）</td></tr>
+        <tr><td>凭据</td><td><code>device_key</code>，加密存储，保存后不可回读</td></tr>
+      </tbody>
+    </table>
+
+    <h2>1. 获取 device_key</h2>
+    <ol>
+      <li>在 iPhone 的 App Store 安装 <strong>Bark</strong> 并打开，授权通知权限。</li>
+      <li>在首页复制推送地址（形如 <code>https://api.day.app/你的Key/</code>），最后一段就是 <code>device_key</code>。</li>
+      <li>使用官方服务时保持「服务器地址」为默认 <code>https://api.day.app</code>；自建 <code>bark-server</code> 时，把服务根地址（如 <code>https://bark.example.com</code>）填到「服务器地址」，并填写对应的 Key。</li>
+    </ol>
+    <div class="doc-note">拿到 Key 就能给这台设备发推送，请勿贴到公开仓库或聊天记录；泄露后在 Bark App 里重置 Key 并更新通道。卸载重装 App 后 Key 会变化，需要重新复制。</div>
+
+    <h2>2. 在 notify-hub 里新增通道</h2>
+    <ol>
+      <li>进入 <strong>渠道平台 → Bark → 新增通道</strong>。</li>
+      <li>填 <code>device_key</code>；按需修改服务器地址、通知分组、铃声、通知级别与点击跳转 URL。</li>
+      <li>点「试发一条」用当前表单直接验证，或点「保存并测试」；手机收到通知即链路正常。</li>
+    </ol>
+
+    <h2>3. 字段说明</h2>
+    <table>
+      <thead><tr><th style="width:24%">字段</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>通道名称</td><td>调用时的 <code>target</code>；与分组名共用命名空间，全局唯一。</td></tr>
+        <tr><td>device_key</td><td>必填；Bark App 推送地址最后一段的 Key，编辑时留空表示不修改。</td></tr>
+        <tr><td>server_url</td><td>可选，默认 <code>https://api.day.app</code>；自建填根地址，也接受已经带 <code>/push</code> 的完整地址。</td></tr>
+        <tr><td>group</td><td>可选，通知分组名，同组通知在通知中心折叠在一起。</td></tr>
+        <tr><td>sound</td><td>可选，Bark 内置铃声名（如 <code>bell</code>、<code>minuet</code>）或自定义铃声文件名，留空用默认铃声。</td></tr>
+        <tr><td>level</td><td><code>active</code>（默认）/ <code>timeSensitive</code>（时效性）/ <code>passive</code>（静默）/ <code>critical</code>（重要警告）。</td></tr>
+        <tr><td>url</td><td>可选，默认点击跳转地址；消息自带 <code>link</code> 时优先用消息里的。</td></tr>
+        <tr><td>单次超时 / 本地令牌桶速率</td><td>超时留空或 0 沿用全局设置；速率默认 60 条/分，只能调低。</td></tr>
+      </tbody>
+    </table>
+
+    <h2>4. 验证与排错</h2>
+    <table>
+      <thead><tr><th style="width:32%">现象</th><th>处理</th></tr></thead>
+      <tbody>
+        <tr><td><code>failed to get device token</code>（code 400）</td><td><code>device_key</code> 无效或设备未在 Bark 注册：回 Bark App 重新复制推送地址，确认没有被卸载重装过。</td></tr>
+        <tr><td>404 / 返回内容无法解析</td><td><code>server_url</code> 填错，或该地址不是 Bark 服务；官方服务用 <code>https://api.day.app</code>，自建确认服务在运行。</td></tr>
+        <tr><td>401 / 403</td><td>自建服务开启了 Basic Auth，当前插件尚不支持认证；关闭鉴权或改用带鉴权的反向代理前先评估风险。</td></tr>
+        <tr><td>内容被拒 / 消息被截断</td><td>正文超过 1000 字符会自动截断并标记「已截断」；APNs 整包 4KB，超长内容请拆成多条发送。</td></tr>
+        <tr><td>429 / 5xx / 超时</td><td>引擎自动退避重试；检查本机网络与自建 Bark 服务状态，避免短时间内大量错误请求触发官方封禁。</td></tr>
+        <tr><td>接口成功但手机没收到</td><td>检查 iPhone 通知权限、专注模式、Bark App 后台刷新与 APNs 连接（Bark 首页是否显示设备 Token 正常）。</td></tr>
+      </tbody>
+    </table>
+    <p>投递结果、截断标记与上游原始错误可在控制台 <strong>投递日志</strong> 里查看，并支持原消息重发。</p>
+
+    <div class="doc-foot">上一篇：<a href="/docs/platforms/email_smtp.html">邮箱 SMTP</a> · 下一篇：<a href="/docs/index.html">文档首页</a></div>
+    </section>
+    <section data-doc-lang="en" hidden>
+      <span class="doc-tag">Platform · bark</span>
+      <h1>Connect Bark</h1>
+      <p class="doc-lead">Bark is an open-source iOS push tool: install the Bark app on your iPhone, copy the key from its push URL into notify-hub, and notifications reach your phone and Apple Watch.</p>
+
+      <h2>At a glance</h2>
+      <table>
+        <thead><tr><th>Item</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td>Direction</td><td>Outbound; JSON POST to <code>&lt;server_url&gt;/push</code></td></tr>
+          <tr><td>Message format</td><td><code>title</code> becomes the notification title; the body (<code>content</code> + trailing <code>link</code>) goes into <code>body</code>; optional group, sound, level and tap-through URL</td></tr>
+          <tr><td>Length limit</td><td>1000 characters for the body; longer text is truncated. The whole APNs payload is capped at 4KB, so the limit leaves room for UTF-8 multibyte text</td></tr>
+          <tr><td>Local rate limit</td><td>60 msg/min per device key (Bark publishes no hard limit; self-hosted bark-server has none)</td></tr>
+          <tr><td>Credentials</td><td><code>device_key</code>, encrypted at rest, never read back</td></tr>
+        </tbody>
+      </table>
+
+      <h2>1. Get the device_key</h2>
+      <ol>
+        <li>Install <strong>Bark</strong> from the App Store on your iPhone and allow notifications.</li>
+        <li>Copy the push URL on its home screen (shaped like <code>https://api.day.app/yourKey/</code>); the last segment is the <code>device_key</code>.</li>
+        <li>Keep <strong>Server URL</strong> at the default <code>https://api.day.app</code> for the official service. For a self-hosted <code>bark-server</code>, enter its root URL (e.g. <code>https://bark.example.com</code>) and the matching key.</li>
+      </ol>
+      <div class="doc-note">Anyone holding the key can push to this device — never paste it into public repos or chats. If leaked, reset the key in the Bark app and update the channel. Reinstalling the app changes the key, so copy it again.</div>
+
+      <h2>2. Add the channel in notify-hub</h2>
+      <ol>
+        <li>Go to <strong>Platforms → Bark → New channel</strong>.</li>
+        <li>Enter <code>device_key</code>; adjust server URL, group, sound, level and tap-through URL as needed.</li>
+        <li>Click <strong>Send a test</strong> to try the current form, or <strong>Save &amp; test</strong>. A notification on the phone means the path works.</li>
+      </ol>
+
+      <h2>3. Field reference</h2>
+      <table>
+        <thead><tr><th style="width:24%">Field</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td>Channel name</td><td>The <code>target</code> at call time; shares the namespace with group names.</td></tr>
+          <tr><td>device_key</td><td>Required; the key from the Bark app push URL. Blank when editing keeps the stored value.</td></tr>
+          <tr><td>server_url</td><td>Optional, default <code>https://api.day.app</code>; for self-hosted put the root URL (a full <code>/push</code> URL also works).</td></tr>
+          <tr><td>group</td><td>Optional notification group; notifications in the same group stack in Notification Center.</td></tr>
+          <tr><td>sound</td><td>Optional built-in Bark sound name (e.g. <code>bell</code>, <code>minuet</code>) or custom sound filename; empty uses the default.</td></tr>
+          <tr><td>level</td><td><code>active</code> (default) / <code>timeSensitive</code> / <code>passive</code> / <code>critical</code>.</td></tr>
+          <tr><td>url</td><td>Optional default tap-through URL; a message's own <code>link</code> takes precedence.</td></tr>
+          <tr><td>Timeout / local bucket rate</td><td>Blank or 0 timeout uses the global setting; rate defaults to 60 msg/min and can only be lowered.</td></tr>
+        </tbody>
+      </table>
+
+      <h2>4. Verify &amp; troubleshoot</h2>
+      <table>
+        <thead><tr><th style="width:32%">Symptom</th><th>Fix</th></tr></thead>
+        <tbody>
+          <tr><td><code>failed to get device token</code> (code 400)</td><td>Invalid <code>device_key</code> or the device is not registered: copy the push URL from the Bark app again, and check the app was not reinstalled.</td></tr>
+          <tr><td>404 / unparseable response</td><td>Wrong <code>server_url</code> or the address is not a Bark server. Use <code>https://api.day.app</code> for the official service, and make sure the self-hosted server is running.</td></tr>
+          <tr><td>401 / 403</td><td>The self-hosted server has Basic Auth enabled, which this plugin does not support yet; disable auth or evaluate the risks before using a proxy.</td></tr>
+          <tr><td>Content rejected / truncated</td><td>Bodies over 1000 characters are truncated and flagged. The whole APNs payload is 4KB, so split long messages.</td></tr>
+          <tr><td>429 / 5xx / timeout</td><td>The engine backs off and retries; check local network and the self-hosted Bark service. Avoid bursts of bad requests — the official service may ban the IP.</td></tr>
+          <tr><td>API succeeds but phone stays silent</td><td>Check iOS notification permission, Focus, Bark background refresh and the APNs connection (whether the device token shows healthy in the Bark app).</td></tr>
+        </tbody>
+      </table>
+      <p>Delivery results, truncation flags and raw upstream errors are in <strong>Delivery logs</strong>, where you can also retry the original message.</p>
+
+      <div class="doc-foot">Previous: <a href="/docs/platforms/email_smtp.html">Email (SMTP)</a> · Next: <a href="/docs/index.html">Docs home</a></div>
+    </section>
+  </main>
+</div>
+<script src="/assets/i18n.js"></script>
+<script src="/docs/i18n.js"></script>
+<script src="/docs/docs.js"></script>
+</body>
+</html>

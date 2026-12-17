@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page="provider">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bark · notify-hub</title>
+<!-- 复用主控制台的设计系统（公共样式），本插件只补充页面骨架样式 -->
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="plg-bar">
+  <div class="plg-bar-in">
+    <a class="plg-back" href="/"><svg class="i"><use href="/assets/icons.svg#i-home"/></svg><span data-i18n="控制台">控制台</span></a>
+    <div class="plg-title">
+      <span class="tbadge">BARK</span>
+      <h1>Bark</h1>
+      <span class="plg-ver" id="plg-ver"></span>
+    </div>
+    <div class="plg-acts">
+      <button class="btn btn-line" id="plg-refresh"><svg><use href="/assets/icons.svg#i-refresh"/></svg><span data-i18n="刷新">刷新</span></button>
+      <button class="btn btn-primary" id="plg-add"><svg><use href="/assets/icons.svg#i-plus"/></svg><span data-i18n="新增通道">新增通道</span></button>
+    </div>
+  </div>
+</header>
+
+<main class="plg-main">
+  <div class="wrap">
+    <p class="plg-sub" data-i18n="Bark 推送通道：一个通道 = 一个设备 Key（+ 可选分组、铃声与点击跳转）。device_key 加密存储，保存后不可回读，可用「试发一条」直接验证。">Bark 推送通道：一个通道 = 一个设备 Key（+ 可选分组、铃声与点击跳转）。device_key 加密存储，保存后不可回读，可用「试发一条」直接验证。</p>
+    <div class="card">
+      <div class="plg-card-head">
+        <div>
+          <h3 data-i18n="已接入通道">已接入通道</h3>
+          <span class="sub" id="plg-count">—</span>
+        </div>
+        <div class="plg-hint" data-i18n="一个通道 = 一个设备 Key">一个通道 = 一个设备 Key</div>
+      </div>
+      <div class="tbl-wrap"><table class="tbl" id="plg-tbl"><thead><tr>
+        <th style="width:32%" data-i18n="通道">通道</th><th style="width:24%" data-i18n="设备分组">设备分组</th>
+        <th style="width:18%" data-i18n="状态">状态</th><th style="width:10%" data-i18n="启用">启用</th>
+        <th class="r" style="width:16%" data-i18n="操作">操作</th></tr></thead>
+        <tbody id="plg-rows"></tbody></table></div>
+      <div class="card-foot" data-i18n="投递状态、失败原因与重试都在控制台的「投递日志」里查看。">投递状态、失败原因与重试都在控制台的「投递日志」里查看。</div>
+    </div>
+    <div class="notice notice--plain" style="margin-top:14px"><svg><use href="/assets/icons.svg#i-info"/></svg>
+      <div data-i18n-html="<b>device_key 从哪来：</b>在 iPhone 打开 Bark App，复制首页的推送地址（形如 https://api.day.app/你的Key/），最后一段就是 device_key。官方服务无需改地址；自建 bark-server 把服务根地址填到「服务器地址」。卸载重装 App 后 Key 会变化，需要重新复制。"><b>device_key 从哪来：</b>在 iPhone 打开 Bark App，复制首页的推送地址（形如 https://api.day.app/你的Key/），最后一段就是 device_key。官方服务无需改地址；自建 bark-server 把服务根地址填到「服务器地址」。卸载重装 App 后 Key 会变化，需要重新复制。</div></div>
+  </div>
+</main>
+
+<!-- 遮罩 -->
+<div class="scrim" id="scrim" data-close></div>
+
+<!-- 抽屉：通道表单 -->
+<div class="drawer drawer--wide" id="dw-channel" role="dialog" aria-modal="true" aria-labelledby="dw-channel-t">
+  <div class="drawer-head">
+    <div style="flex:1">
+      <h2 id="dw-channel-t">新增 Bark 通道</h2>
+      <p data-i18n="保存前会自动校验必填参数；device_key 留空表示不修改。">保存前会自动校验必填参数；device_key 留空表示不修改。</p>
+    </div>    <button class="icon-btn" data-close data-i18n-title="关闭" aria-label="关闭"><svg><use href="/assets/icons.svg#i-x"/></svg></button>
+  </div>
+  <div class="drawer-body">
+    <div class="form-grid">
+      <div class="f">
+        <label for="pf-name"><span data-i18n="通道名称">通道名称</span> <span class="req">*</span></label>
+        <input class="input" id="pf-name" autocomplete="off" maxlength="64" placeholder="bark-iphone">
+        <span class="hint" data-i18n="1–64 字符，与分组名共用命名空间，全局唯一。">1–64 字符，与分组名共用命名空间，全局唯一。</span>
+      </div>
+
+      <div class="f">
+        <span class="f-label"><span data-i18n="所属分组">所属分组</span> <span class="tag" data-i18n="可选 · 多选">可选 · 多选</span></span>
+        <div class="chips" id="pf-groups"></div>
+        <span class="hint" data-i18n-html="选中后调用方把 target 写成组名即可一次送达组内所有通道。">选中后调用方把 <span class=mono style="font-size:10.5px">target</span> 写成组名即可一次送达组内所有通道。</span>
+      </div>
+
+      <div class="f">
+        <label for="pf-key">Device Key <span class="req">*</span></label>
+        <div class="input-group">
+          <input class="input mono" id="pf-key" type="password" autocomplete="new-password" spellcheck="false" style="font-size:12px" placeholder="从 Bark App 推送地址复制" data-i18n-ph="从 Bark App 推送地址复制">
+          <button class="addon-btn" id="pf-key-eye" type="button" data-i18n-title="显示 Device Key" aria-pressed="false"><svg><use href="/assets/icons.svg#i-eye"/></svg></button>
+        </div>
+        <span class="hint" data-i18n="密钥不回填明文：保存后再编辑时留空表示不修改。">密钥不回填明文：保存后再编辑时留空表示不修改。</span>
+      </div>
+
+      <div class="f">
+        <label for="pf-server" data-i18n="服务器地址（可选）">服务器地址（可选）</label>
+        <input class="input mono" id="pf-server" autocomplete="off" spellcheck="false" style="font-size:12px" placeholder="https://api.day.app">
+        <span class="hint" data-i18n="官方服务保持默认 https://api.day.app；自建 bark-server 填根地址（也接受完整的 /push 地址）。">官方服务保持默认 https://api.day.app；自建 bark-server 填根地址（也接受完整的 /push 地址）。</span>
+      </div>
+
+      <div class="form-grid c2">
+        <div class="f">
+          <label for="pf-group" data-i18n="通知分组（可选）">通知分组（可选）</label>
+          <input class="input" id="pf-group" autocomplete="off" maxlength="64" placeholder="如 ci、alerts" data-i18n-ph="如 ci、alerts">
+          <span class="hint" data-i18n="同组通知在通知中心折叠在一起；留空不分组。">同组通知在通知中心折叠在一起；留空不分组。</span>
+        </div>
+        <div class="f">
+          <label for="pf-sound" data-i18n="铃声（可选）">铃声（可选）</label>
+          <input class="input" id="pf-sound" autocomplete="off" maxlength="64" placeholder="如 bell、minuet" data-i18n-ph="如 bell、minuet">
+          <span class="hint" data-i18n="Bark 内置铃声名或自定义铃声文件名；留空用默认铃声。">Bark 内置铃声名或自定义铃声文件名；留空用默认铃声。</span>
+        </div>
+      </div>
+
+      <div class="form-grid c2">
+        <div class="f">
+          <label for="pf-level" data-i18n="通知级别">通知级别</label>
+          <select class="select" id="pf-level">
+            <option value="active" data-i18n="默认">默认</option>
+            <option value="timeSensitive" data-i18n="时效性">时效性</option>
+            <option value="passive" data-i18n="静默">静默</option>
+            <option value="critical" data-i18n="重要警告">重要警告</option>
+          </select>
+          <span class="hint" data-i18n="时效性与重要警告更容易突破专注模式；默认即可。">时效性与重要警告更容易突破专注模式；默认即可。</span>
+        </div>
+        <div class="f">
+          <label for="pf-url" data-i18n="点击跳转 URL（可选）">点击跳转 URL（可选）</label>
+          <input class="input mono" id="pf-url" autocomplete="off" spellcheck="false" style="font-size:12px" placeholder="https://example.com">
+          <span class="hint" data-i18n="消息自带 link 时优先用消息里的链接。">消息自带 link 时优先用消息里的链接。</span>
+        </div>
+      </div>
+
+      <div class="form-grid c2">
+        <div class="f">
+          <label for="pf-timeout" data-i18n="单次超时">单次超时</label>
+          <div class="input-group">
+            <input class="input num" id="pf-timeout" value="0" min="0" max="60">
+            <span class="addon" data-i18n="秒">秒</span>
+          </div>
+          <span class="hint" data-i18n="留空或 0 表示沿用全局设置。">留空或 0 表示沿用全局设置。</span>
+        </div>
+        <div class="f">
+          <label for="pf-rate" data-i18n="本地令牌桶速率">本地令牌桶速率</label>
+          <div class="input-group">
+            <input class="input num" id="pf-rate" value="60" min="0" step="0.1">
+            <span class="addon" data-i18n="条 / 分">条 / 分</span>
+          </div>
+          <span class="hint" id="pf-rate-hint">Bark 官方无明确频控，本地默认 60 条/分，只能调低。</span>
+        </div>
+      </div>
+
+      <label class="check">
+        <input type="checkbox" id="pf-enabled" checked>
+        <span><span data-i18n="启用该通道">启用该通道</span><p class="hint" style="margin-top:1px" data-i18n="关闭后仍保留配置，调用时记 skipped，不计为失败。">关闭后仍保留配置，调用时记 skipped，不计为失败。</p></span>
+      </label>
+    </div>
+  </div>
+  <div class="drawer-foot">
+    <button class="btn btn-quiet" data-close data-i18n="取消">取消</button>
+    <div class="spacer"></div>
+    <button class="btn btn-line" id="pf-send-test" data-i18n="试发一条">试发一条</button>
+    <button class="btn btn-line" id="pf-test" data-i18n="保存并测试">保存并测试</button>
+    <button class="btn btn-primary" id="pf-save" data-i18n="保存通道">保存通道</button>
+  </div>
+</div>
+
+<!-- 弹窗：通用确认 -->
+<div class="modal" id="md-confirm" role="dialog" aria-modal="true">
+  <div class="modal-head">
+    <h2 id="md-confirm-t" data-i18n="确认操作">确认操作</h2>
+    <p id="md-confirm-d"></p>
+  </div>
+  <div class="modal-foot">
+    <button class="btn btn-quiet" data-close data-i18n="取消">取消</button>
+    <button class="btn btn-danger" id="md-confirm-ok" data-i18n="确认">确认</button>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<!-- 公共工具由主控提供：请求/CSRF/toast/浮层/只读态/嵌入适配 -->
+<script src="/assets/i18n.js"></script>
+<script src="/assets/i18n.provider.js"></script>
+<script src="/assets/plugin.js"></script>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

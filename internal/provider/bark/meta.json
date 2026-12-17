@@ -1,0 +1,14 @@
+{
+  "name": "bark",
+  "display_name": "Bark",
+  "short_name": "BARK",
+  "description": "Bark（iOS 推送）通道：填设备 Key 即可把通知推到 iPhone / Apple Watch，支持自建服务、分组、铃声与点击跳转",
+  "version": "0.1.0",
+  "category": "push",
+  "generate": true,
+  "i18n": {
+    "en": {
+      "description": "Bark (iOS push) channels: push notifications to iPhone / Apple Watch with a device key; supports self-hosted servers, groups, sounds and tap-through URLs"
+    }
+  }
+}
