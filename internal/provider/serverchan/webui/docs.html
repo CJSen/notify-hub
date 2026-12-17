@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>接入 Server酱 · notify-hub 文档</title>
+<link rel="stylesheet" href="/assets/app.css">
+<link rel="stylesheet" href="/docs/docs.css">
+</head>
+<body class="doc" data-title-en="ServerChan | notify-hub Docs">
+<header class="doc-top">
+  <a href="/"><svg><use href="/assets/icons.svg#i-home"/></svg><span data-i18n="返回控制台">返回控制台</span></a>
+  <span class="brand" data-i18n="notify-hub 文档">notify-hub 文档</span>
+  <span class="sp"></span>
+  <div id="doc-lang"></div>
+  <a href="https://github.com/CJSen/notify-hub" target="_blank" rel="noopener">GitHub ↗</a>
+</header>
+<div class="doc-shell">
+  <aside class="doc-side"><div id="doc-nav"></div></aside>
+  <main class="doc-main">
+    <section data-doc-lang="zh">
+    <span class="doc-tag">渠道平台 · serverchan</span>
+    <h1>接入 Server酱</h1>
+    <p class="doc-lead">Server酱推送：Server酱³（SendKey 以 <code>sctp</code> 开头，推到 Server酱 App）、Server酱 Max（SendKey 以 <code>scx-</code> 开头，区分大小写）与 Server酱 Turbo（SendKey 以 <code>SCT</code> 开头，可推到微信等通道）共用本插件，按 Key 前缀自动选择接口。</p>
+
+    <h2>三种 SendKey 怎么选</h2>
+    <table>
+      <thead><tr><th>对比</th><th>Server酱³（<code>sctp…</code>）</th><th>Server酱 Turbo（<code>SCT…</code>）</th><th>Server酱 Max（<code>scx-…</code>）</th></tr></thead>
+      <tbody>
+        <tr><td>注册入口</td><td><a href="https://sc3.ft07.com" target="_blank" rel="noopener">sc3.ft07.com</a></td><td><a href="https://sct.ftqq.com" target="_blank" rel="noopener">sct.ftqq.com</a></td><td>以官方说明为准</td></tr>
+        <tr><td>推送到哪</td><td>Server酱³ 独立 App（需安装并登录，多设备）</td><td>微信服务号 / 企业微信 / 钉钉群 / 飞书群等</td><td>以官方说明为准</td></tr>
+        <tr><td>接口地址</td><td><code>https://&lt;uid&gt;.push.ft07.com/send/&lt;SendKey&gt;.send</code></td><td><code>https://sctapi.ftqq.com/&lt;SendKey&gt;.send</code></td><td><code>https://&lt;uid&gt;.max.ft07.com/&lt;SendKey&gt;.send</code></td></tr>
+        <tr><td>专属参数</td><td><code>tags</code>（标签）</td><td><code>channel</code>（推送通道）、<code>openid</code>（抄送）、<code>noip</code>（隐藏调用 IP）</td><td><code>tags</code>（标签）；Key 区分大小写</td></tr>
+      </tbody>
+    </table>
+    <div class="doc-note info">三种 SendKey 不通用，按前缀自动识别并拼出接口地址，无需手填。额度口径：免费会员每天 5 条，订阅会员每天最多 1000 条（每次 API 请求都计一次，失败也计），每分钟最多 50 条；Server酱³ 测试期间免费。</div>
+
+    <h2>能力概览</h2>
+    <table>
+      <thead><tr><th>项目</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>投递方向</td><td>主动推送；表单 POST（<code>application/x-www-form-urlencoded</code>）到对应版本的 <code>.send</code> 接口</td></tr>
+        <tr><td>消息格式</td><td><code>title</code> 通知标题（最多 32 字符，超出截断；不能含换行，插件会把换行压成空格）；<code>desp</code> 正文（支持 Markdown，不支持 HTML）+ 末尾 <code>link</code>；可选 <code>short</code> / <code>tags</code> / <code>channel</code> / <code>openid</code> / <code>noip</code></td></tr>
+        <tr><td>单条上限</td><td>正文 30000 字符且不超过 30000 字节，超出自动截断（官方说明 desp 支持约 32KB；中文按 UTF-8 占 3 字节，按字节再做一次截断）</td></tr>
+        <tr><td>本地限流</td><td>20 条/分/SendKey（平台约 50 条/分；免费版每天 5 条）</td></tr>
+        <tr><td>凭据</td><td><code>send_key</code>，加密存储，保存后不可回读</td></tr>
+      </tbody>
+    </table>
+
+    <h2>1. 获取 SendKey</h2>
+    <ul>
+      <li><strong>Server酱³</strong>：打开 <a href="https://sc3.ft07.com" target="_blank" rel="noopener">sc3.ft07.com</a> 注册并安装 App 登录，在「SendKey」页面复制以 <code>sctp</code> 开头的密钥（形如 <code>sctp12345t…</code>，<code>12345</code> 即 uid）。</li>
+      <li><strong>Server酱 Turbo</strong>：打开 <a href="https://sct.ftqq.com" target="_blank" rel="noopener">sct.ftqq.com</a> 用微信扫码登录，在「SendKey」页面复制以 <code>SCT</code> 开头的密钥。</li>
+      <li><strong>Server酱 Max</strong>：填官方新版 SDK 支持的 <code>scx-{uid}-{token}</code> 形态密钥（区分大小写，不要改大小写或加空格）。</li>
+    </ul>
+    <div class="doc-note">SendKey 等同于发送权限，泄露后请立刻在对应网站重置并更新通道；不要贴到公开仓库、日志或聊天记录里。</div>
+
+    <h2>2. 在 notify-hub 里新增通道</h2>
+    <ol>
+      <li>进入 <strong>渠道平台 → Server酱 → 新增通道</strong>。</li>
+      <li>粘贴 <code>SendKey</code>（页面会按前缀自动识别 Server酱³ / Max / Turbo）。</li>
+      <li>可选填摘要 <code>short</code>、标签 <code>tags</code>（仅 Server酱³ 与 Max）、消息通道 <code>channel</code>、抄送 <code>openid</code>、隐藏调用 IP <code>noip</code>（后三项仅 Turbo）。</li>
+      <li>点「试发一条」用当前表单直接验证，或点「保存并测试」；返回成功且手机 / 微信收到即可。</li>
+    </ol>
+
+    <h2>3. 字段说明</h2>
+    <table>
+      <thead><tr><th style="width:24%">字段</th><th>说明</th></tr></thead>
+      <tbody>
+        <tr><td>通道名称</td><td>调用时的 <code>target</code>；与分组名共用命名空间，全局唯一。</td></tr>
+        <tr><td>send_key</td><td>必填；<code>sctp</code> 开头为 Server酱³，<code>SCT</code> 开头为 Turbo，<code>scx-</code> 开头为 Server酱 Max（区分大小写）；编辑时留空表示不修改。</td></tr>
+        <tr><td>short</td><td>可选，消息卡片摘要，正文是较长的 Markdown 时尤其有用；两种版本通用。</td></tr>
+        <tr><td>tags</td><td>可选，仅 Server酱³ 与 Server酱 Max 生效；多个标签用 <code>|</code> 分隔。</td></tr>
+        <tr><td>channel</td><td>可选，仅 Server酱 Turbo 生效；如测试号 / 企业微信通道编号，多个用 <code>|</code> 分隔，留空用默认通道。</td></tr>
+        <tr><td>openid</td><td>可选，仅 Server酱 Turbo 生效；抄送给指定 openid（仅企业微信应用消息与测试号通道），多个用逗号或 <code>|</code> 分隔。</td></tr>
+        <tr><td>noip</td><td>可选开关，仅 Server酱 Turbo 生效；开启后请求附带 <code>noip=1</code>，隐藏调用方 IP。</td></tr>
+        <tr><td>单次超时 / 本地令牌桶速率</td><td>超时留空或 0 沿用全局设置；速率默认 20 条/分，只能调低。</td></tr>
+      </tbody>
+    </table>
+
+    <h2>4. 验证与排错</h2>
+    <table>
+      <thead><tr><th style="width:32%">现象</th><th>处理</th></tr></thead>
+      <tbody>
+        <tr><td><code>code=40001</code> / SendKey 无效</td><td>SendKey 不完整或复制时带了空格；确认没有把 Server酱³ 与 Turbo 的 Key 混用，回对应网站重新复制。</td></tr>
+        <tr><td><code>code=40001</code> 且提示超过当天发送次数</td><td>免费版每天 5 条，已达上限或触发配额；等待重置或升级会员，不要反复重试。</td></tr>
+        <tr><td>HTTP 429</td><td>该出口 IP 在 24 小时内调用 API 次数超过平台上限（常见于失控的重试循环）；停止调用 24 小时后自动恢复，先降低本地令牌桶速率并排查重复投递。</td></tr>
+        <tr><td>404 / 返回内容无法解析</td><td>SendKey 形态不完整（<code>sctp{uid}t…</code>、<code>scx-{uid}-…</code> 或 <code>SCT…</code>），导致拼出的接口地址不对；重新复制完整密钥（Max 的 Key 区分大小写）。</td></tr>
+        <tr><td>返回成功但没收到</td><td>Turbo 检查微信是否关注服务号及 <code>channel</code> 配置；Server酱³ 检查 App 是否已安装登录、是否开启通知权限。</td></tr>
+        <tr><td>响应如何判定成功</td><td>以返回 JSON 的 <code>code</code> 为 0（Turbo 为 <code>errno</code> 为 0）为准；Server酱³ 成功时 <code>data.errno</code> 为 0 但 <code>data.error</code> 可能带 <code>SUCCESS</code> 等文本，插件不会把它当失败。</td></tr>
+        <tr><td>5xx / 超时</td><td>Server酱服务抖动；引擎自动退避重试，持续失败时查看投递日志里的上游原始响应。</td></tr>
+      </tbody>
+    </table>
+    <p>投递结果、截断标记与上游原始错误可在控制台 <strong>投递日志</strong> 里查看，并支持原消息重发。</p>
+
+    <div class="doc-foot">上一篇：<a href="/docs/platforms/bark.html">Bark</a> · 下一篇：<a href="/docs/index.html">文档首页</a></div>
+    </section>
+    <section data-doc-lang="en" hidden>
+      <span class="doc-tag">Platform · serverchan</span>
+      <h1>Connect ServerChan</h1>
+      <p class="doc-lead">ServerChan push: ServerChan³ (SendKeys starting with <code>sctp</code>, delivered to the ServerChan app), ServerChan Max (SendKeys starting with <code>scx-</code>, case-sensitive) and ServerChan Turbo (SendKeys starting with <code>SCT</code>, deliverable to WeChat and other channels) share this plugin; the endpoint is picked from the key prefix.</p>
+
+      <h2>Which SendKey to use</h2>
+      <table>
+        <thead><tr><th>Item</th><th>ServerChan³ (<code>sctp…</code>)</th><th>ServerChan Turbo (<code>SCT…</code>)</th><th>ServerChan Max (<code>scx-…</code>)</th></tr></thead>
+        <tbody>
+          <tr><td>Sign up</td><td><a href="https://sc3.ft07.com" target="_blank" rel="noopener">sc3.ft07.com</a></td><td><a href="https://sct.ftqq.com" target="_blank" rel="noopener">sct.ftqq.com</a></td><td>See official docs</td></tr>
+          <tr><td>Delivered to</td><td>The standalone ServerChan³ app (install and sign in; multi-device)</td><td>WeChat service accounts / WeCom / DingTalk groups / Feishu groups, etc.</td><td>See official docs</td></tr>
+          <tr><td>Endpoint</td><td><code>https://&lt;uid&gt;.push.ft07.com/send/&lt;SendKey&gt;.send</code></td><td><code>https://sctapi.ftqq.com/&lt;SendKey&gt;.send</code></td><td><code>https://&lt;uid&gt;.max.ft07.com/&lt;SendKey&gt;.send</code></td></tr>
+          <tr><td>Extra fields</td><td><code>tags</code></td><td><code>channel</code> / <code>openid</code> / <code>noip</code></td><td><code>tags</code>; the key is case-sensitive</td></tr>
+        </tbody>
+      </table>
+      <div class="doc-note info">The two SendKey types are not interchangeable. The endpoint is built from the prefix, so nothing needs to be typed in. Quotas: the free tier allows 5 messages per day; paid members up to 1000 per day (every API request counts, failures included); at most 50 per minute for everyone. ServerChan³ is free during its trial period.</div>
+
+      <h2>At a glance</h2>
+      <table>
+        <thead><tr><th>Item</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td>Direction</td><td>Outbound; form POST (<code>application/x-www-form-urlencoded</code>) to the matching <code>.send</code> endpoint</td></tr>
+          <tr><td>Message format</td><td><code>title</code> is the title (max 32 characters, longer is truncated; no line breaks allowed — the plugin collapses them to spaces); <code>desp</code> is the body (Markdown, no HTML) + trailing <code>link</code>; optional <code>short</code> / <code>tags</code> / <code>channel</code> / <code>openid</code> / <code>noip</code></td></tr>
+          <tr><td>Length limit</td><td>30000 characters and 30000 bytes for the body, whichever hits first (the official desp limit is about 32KB; CJK text takes 3 bytes per character in UTF-8, so a second byte-level cut is applied)</td></tr>
+          <tr><td>Local rate limit</td><td>20 msg/min per SendKey (platform allows ~50/min; free tier 5/day)</td></tr>
+          <tr><td>Credentials</td><td><code>send_key</code>, encrypted at rest, never read back</td></tr>
+        </tbody>
+      </table>
+
+      <h2>1. Get a SendKey</h2>
+      <ul>
+        <li><strong>ServerChan³</strong>: sign up at <a href="https://sc3.ft07.com" target="_blank" rel="noopener">sc3.ft07.com</a>, install and sign in to the app, then copy the <code>sctp</code> key from the <strong>SendKey</strong> page (shaped like <code>sctp12345t…</code>, where <code>12345</code> is the uid).</li>
+        <li><strong>ServerChan Turbo</strong>: sign in with WeChat at <a href="https://sct.ftqq.com" target="_blank" rel="noopener">sct.ftqq.com</a> and copy the <code>SCT</code> key from the <strong>SendKey</strong> page.</li>
+        <li><strong>ServerChan Max</strong>: use an <code>scx-{uid}-{token}</code> key supported by the newer official SDK (case-sensitive; do not change its case or add spaces).</li>
+      </ul>
+      <div class="doc-note">A SendKey grants sending access. If leaked, reset it on the corresponding site immediately and update the channel; never paste it into public repos, logs or chats.</div>
+
+      <h2>2. Add the channel in notify-hub</h2>
+      <ol>
+        <li>Go to <strong>Platforms → ServerChan → New channel</strong>.</li>
+        <li>Paste the <code>SendKey</code> (the version is auto-detected from the prefix: ServerChan³ / Max / Turbo).</li>
+        <li>Optionally fill <code>short</code> (card summary), <code>tags</code> (ServerChan³ and Max only), <code>channel</code>, <code>openid</code> or <code>noip</code> (the last three are Turbo only).</li>
+        <li>Click <strong>Send a test</strong> to try the current form, or <strong>Save &amp; test</strong>; success plus a message on the phone / WeChat confirms the path.</li>
+      </ol>
+
+      <h2>3. Field reference</h2>
+      <table>
+        <thead><tr><th style="width:24%">Field</th><th>Details</th></tr></thead>
+        <tbody>
+          <tr><td>Channel name</td><td>The <code>target</code> at call time; shares the namespace with group names.</td></tr>
+          <tr><td>send_key</td><td>Required; <code>sctp…</code> is ServerChan³, <code>SCT…</code> is Turbo, <code>scx-…</code> is ServerChan Max (case-sensitive). Blank when editing keeps the stored value.</td></tr>
+          <tr><td>short</td><td>Optional card summary, especially useful when the body is a long Markdown text; works on both versions.</td></tr>
+          <tr><td>tags</td><td>Optional, ServerChan³ and ServerChan Max only; separate multiple tags with <code>|</code>.</td></tr>
+          <tr><td>channel</td><td>Optional, ServerChan Turbo only; e.g. a test account / WeCom channel number, separated by <code>|</code>; empty uses the default channel.</td></tr>
+          <tr><td>openid</td><td>Optional, ServerChan Turbo only; carbon-copy to the given openids (WeCom app messages and test-account channels only), separated by commas or <code>|</code>.</td></tr>
+          <tr><td>noip</td><td>Optional toggle, ServerChan Turbo only; when on the request carries <code>noip=1</code> to hide the caller IP.</td></tr>
+          <tr><td>Timeout / local bucket rate</td><td>Blank or 0 timeout uses the global setting; rate defaults to 20 msg/min and can only be lowered.</td></tr>
+        </tbody>
+      </table>
+
+      <h2>4. Verify &amp; troubleshoot</h2>
+      <table>
+        <thead><tr><th style="width:32%">Symptom</th><th>Fix</th></tr></thead>
+        <tbody>
+          <tr><td><code>code=40001</code> / invalid SendKey</td><td>The key is incomplete or has stray whitespace; make sure ServerChan³ and Turbo keys are not mixed, and copy it again from the matching site.</td></tr>
+          <tr><td><code>code=40001</code> with a daily-limit message</td><td>The free tier allows 5 per day and the quota is used up; wait for the reset or upgrade — do not keep retrying.</td></tr>
+          <tr><td>HTTP 429</td><td>This egress IP exceeded the platform's API call cap within 24 hours (usually a runaway retry loop); it recovers 24 hours after calls stop. Lower the local bucket rate and check for duplicate deliveries first.</td></tr>
+          <tr><td>404 / unparseable response</td><td>A truncated SendKey (<code>sctp{uid}t…</code>, <code>scx-{uid}-…</code> or <code>SCT…</code>) builds the wrong endpoint; copy the full key again (Max keys are case-sensitive).</td></tr>
+          <tr><td>Success but nothing received</td><td>For Turbo, check the WeChat service account follow status and <code>channel</code>; for ServerChan³, check the app is installed, signed in and allowed to notify.</td></tr>
+          <tr><td>How success is detected</td><td>By <code>code</code> = 0 in the JSON (Turbo: <code>errno</code> = 0). On ServerChan³ success <code>data.errno</code> is 0 while <code>data.error</code> may carry text such as <code>SUCCESS</code>; the plugin does not treat that as a failure.</td></tr>
+          <tr><td>5xx / timeout</td><td>ServerChan hiccup; the engine backs off and retries. Check the raw upstream response in Delivery logs if it keeps failing.</td></tr>
+        </tbody>
+      </table>
+      <p>Delivery results, truncation flags and raw upstream errors are in <strong>Delivery logs</strong>, where you can also retry the original message.</p>
+
+      <div class="doc-foot">Previous: <a href="/docs/platforms/bark.html">Bark</a> · Next: <a href="/docs/index.html">Docs home</a></div>
+    </section>
+  </main>
+</div>
+<script src="/assets/i18n.js"></script>
+<script src="/docs/i18n.js"></script>
+<script src="/docs/docs.js"></script>
+</body>
+</html>

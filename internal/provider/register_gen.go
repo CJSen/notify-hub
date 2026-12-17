@@ -13,6 +13,7 @@ import (
 	"notifyhub/internal/provider/feishu_bot"
 	"notifyhub/internal/provider/qq"
 	"notifyhub/internal/provider/registry"
+	"notifyhub/internal/provider/serverchan"
 	"notifyhub/internal/provider/slack"
 	"notifyhub/internal/provider/telegram"
 )
@@ -26,6 +27,7 @@ func RegisterAll(reg *registry.Registry, env *contract.Env) error {
 		email_smtp.New(env),
 		feishu_bot.New(env),
 		qq.New(env),
+		serverchan.New(env),
 		slack.New(env),
 		telegram.New(env),
 	}

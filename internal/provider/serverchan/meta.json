@@ -1,0 +1,15 @@
+{
+  "name": "serverchan",
+  "display_name": "Server酱",
+  "short_name": "SC",
+  "description": "Server酱（Server酱³ / Turbo / Max）推送通道：填 SendKey 即可把通知推到 Server酱 App 或微信等通道，按 Key 前缀自动识别版本",
+  "version": "0.1.0",
+  "category": "push",
+  "generate": true,
+  "i18n": {
+    "en": {
+      "display_name": "ServerChan",
+      "description": "ServerChan (ServerChan³ / Turbo / Max) channels: enter a SendKey to push notifications to the ServerChan app, WeChat or other channels; the version is detected from the key prefix"
+    }
+  }
+}
